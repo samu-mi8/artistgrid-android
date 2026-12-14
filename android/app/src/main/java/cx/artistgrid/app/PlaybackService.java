@@ -52,7 +52,8 @@ public class PlaybackService extends Service {
     private MediaSessionCompat session;
     private final Handler main = new Handler(Looper.getMainLooper());
     private String artworkUrl;
-    private Bitmap artwork;
+    /** Full cover for the media session (lock screen, media controls) and a smaller copy for the notification icon. */
+    private Bitmap artwork, artworkIcon;
 
     @Override
     public void onCreate() {
@@ -96,7 +97,7 @@ public class PlaybackService extends Service {
         if (artwork != null && s.artwork != null && s.artwork.equals(artworkUrl)) {
             meta.putBitmap(MediaMetadataCompat.METADATA_KEY_ALBUM_ART, artwork);
             meta.putBitmap(MediaMetadataCompat.METADATA_KEY_ART, artwork);
-            meta.putBitmap(MediaMetadataCompat.METADATA_KEY_DISPLAY_ICON, artwork);
+            meta.putBitmap(MediaMetadataCompat.METADATA_KEY_DISPLAY_ICON, artworkIcon != null ? artworkIcon : artwork);
         }
         session.setMetadata(meta.build());
         session.setPlaybackState(new PlaybackStateCompat.Builder()
@@ -129,37 +130,42 @@ public class PlaybackService extends Service {
                 .setStyle(new androidx.media.app.NotificationCompat.MediaStyle()
                         .setMediaSession(session.getSessionToken())
                         .setShowActionsInCompactView(0, 1, 2));
-        if (artwork != null && s.artwork != null && s.artwork.equals(artworkUrl)) b.setLargeIcon(artwork);
+        if (artworkIcon != null && s.artwork != null && s.artwork.equals(artworkUrl)) b.setLargeIcon(artworkIcon);
         return b.build();
     }
 
     /**
      * Loads the cover once per URL, off the main thread, then refreshes the notification. It
      * comes from the app's cover cache when the player has already shown it, otherwise it is
-     * downloaded. Either way it is scaled down: media notifications and the lock screen drop
-     * bitmaps that are too large to pass to the system.
+     * downloaded. The media session gets it at up to 1024 px, so the lock screen and the media
+     * controls (which stretch it across the whole card) stay sharp; the notification icon gets
+     * a 512 px copy, as notifications drop bitmaps that are too large to pass to the system.
      */
     private void loadArtwork(String url) {
         if (url == null || url.equals(artworkUrl)) return;
         artworkUrl = url;
         artwork = null;
+        artworkIcon = null;
         new Thread(() -> {
-            Bitmap bmp = null;
+            Bitmap bmp = null, icon = null;
             try {
                 File cached = ProxyWebViewClient.coverFile(this, url);
                 byte[] data = cached.isFile() ? readAll(new FileInputStream(cached)) : download(url);
                 if (data != null) bmp = decodeScaled(data, ARTWORK_SIZE);
+                if (bmp != null) icon = scaleDown(bmp, ICON_SIZE);
             } catch (Exception ignored) {}
-            final Bitmap result = bmp;
+            final Bitmap result = bmp, resultIcon = icon;
             main.post(() -> {
                 if (result == null || !url.equals(artworkUrl)) return;
                 artwork = result;
+                artworkIcon = resultIcon;
                 refresh();
             });
         }).start();
     }
 
-    private static final int ARTWORK_SIZE = 512;
+    private static final int ARTWORK_SIZE = 1024;
+    private static final int ICON_SIZE = 512;
 
     /** Follows redirects across http/https (HttpURLConnection alone doesn't). */
     private static byte[] download(String target) throws Exception {
@@ -205,11 +211,15 @@ public class PlaybackService extends Service {
         while (Math.max(o.outWidth, o.outHeight) / (o.inSampleSize * 2) >= size) o.inSampleSize *= 2;
         o.inJustDecodeBounds = false;
         Bitmap bmp = BitmapFactory.decodeByteArray(data, 0, data.length, o);
-        if (bmp == null) return null;
+        return bmp == null ? null : scaleDown(bmp, size);
+    }
+
+    /** The bitmap itself when it already fits in size × size, otherwise a smoothly scaled copy. */
+    private static Bitmap scaleDown(Bitmap bmp, int size) {
         int max = Math.max(bmp.getWidth(), bmp.getHeight());
         if (max <= size) return bmp;
         float k = (float) size / max;
-        return Bitmap.createScaledBitmap(bmp, Math.round(bmp.getWidth() * k), Math.round(bmp.getHeight() * k), true);
+        return Bitmap.createScaledBitmap(bmp, Math.max(1, Math.round(bmp.getWidth() * k)), Math.max(1, Math.round(bmp.getHeight() * k)), true);
     }
 
     private PendingIntent serviceIntent(String action, int code) {

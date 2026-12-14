@@ -13,8 +13,9 @@ It is a [Capacitor](https://capacitorjs.com) app: the interface is plain HTML/CS
 | Artist photos | `https://assets.artistgrid.cx/webp/<name>.webp` |
 | Audio | pillows.su, pixeldrain and Google Drive links, resolved the same way as on the site |
 | Fallback covers | `https://itunes.apple.com/search` · `https://api.deezer.com/search/{artist,album}` |
+| Scrobbling | `https://ws.audioscrobbler.com/2.0/` (Last.fm API, signed calls) |
 
-Requests go through Capacitor's native HTTP client (`CapacitorHttp`), so the app does not depend on CORS rules. Downloaded trackers are stored in IndexedDB for offline use.
+Requests go through Capacitor's native HTTP client (`CapacitorHttp`), so the app does not depend on CORS rules. Downloaded trackers are stored in IndexedDB for offline use. Liked songs and playlists live in `localStorage` (`library`), with each track's title, links and era cover, so they work offline.
 
 Audio and covers that fail to load directly are requested through `/_proxy?u=<url>`, which [`ProxyWebViewClient`](../android/app/src/main/java/cx/artistgrid/app/ProxyWebViewClient.java) serves natively (no referrer, Range requests forwarded). Because proxied audio is same-origin, the Web Audio equalizer can process it.
 
@@ -29,6 +30,8 @@ To sign every build with the same key (so new versions install as updates), add 
 | `SIGNING_KEYSTORE` | the keystore file, base64-encoded (`base64 -w0 my.keystore`) |
 | `SIGNING_PASSWORD` | the keystore and key password |
 | `SIGNING_ALIAS` | the key alias (defaults to `artistgrid`) |
+
+Last.fm needs an API account ([create one](https://www.last.fm/api/account/create)). Add its key and secret as the repository secrets `LASTFM_API_KEY` and `LASTFM_API_SECRET` and every build has them built in, so users only sign in. Without them the app still works: Settings → Last.fm asks for a key and secret before signing in.
 
 Create a keystore with `keytool -genkeypair -keystore my.keystore -alias artistgrid -keyalg RSA -keysize 2048 -validity 10000`.
 

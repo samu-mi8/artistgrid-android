@@ -40,6 +40,19 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Add the Last.fm API key
+        # optional: with the LASTFM_API_KEY / LASTFM_API_SECRET secrets the app scrobbles out of
+        # the box; without them users paste their own key in Settings → Last.fm
+        env:
+          LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
+          LASTFM_API_SECRET: ${{ secrets.LASTFM_API_SECRET }}
+        run: |
+          if [ -z "$LASTFM_API_KEY" ] || [ -z "$LASTFM_API_SECRET" ]; then echo "No Last.fm key configured"; exit 0; fi
+          if ! [[ "$LASTFM_API_KEY" =~ ^[0-9a-fA-F]{32}$ && "$LASTFM_API_SECRET" =~ ^[0-9a-fA-F]{32}$ ]]; then
+            echo "::error::LASTFM_API_KEY and LASTFM_API_SECRET must be 32 hex characters"; exit 1
+          fi
+          sed -i "s/__LASTFM_API_KEY__/$LASTFM_API_KEY/; s/__LASTFM_API_SECRET__/$LASTFM_API_SECRET/" www/app.js
+
       - name: Sync web assets into the Android project
         run: npx cap sync android
 
@@ -68,7 +81,7 @@ jobs:
 
   build-ios:
     name: Build iOS App
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
 
@@ -88,6 +101,19 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Add the Last.fm API key
+        # optional: with the LASTFM_API_KEY / LASTFM_API_SECRET secrets the app scrobbles out of
+        # the box; without them users paste their own key in Settings → Last.fm
+        env:
+          LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
+          LASTFM_API_SECRET: ${{ secrets.LASTFM_API_SECRET }}
+        run: |
+          if [ -z "$LASTFM_API_KEY" ] || [ -z "$LASTFM_API_SECRET" ]; then echo "No Last.fm key configured"; exit 0; fi
+          if ! [[ "$LASTFM_API_KEY" =~ ^[0-9a-fA-F]{32}$ && "$LASTFM_API_SECRET" =~ ^[0-9a-fA-F]{32}$ ]]; then
+            echo "::error::LASTFM_API_KEY and LASTFM_API_SECRET must be 32 hex characters"; exit 1
+          fi
+          sed -i "s/__LASTFM_API_KEY__/$LASTFM_API_KEY/; s/__LASTFM_API_SECRET__/$LASTFM_API_SECRET/" www/app.js
 
       - name: Sync web assets into the iOS project
         run: npx cap sync ios
