@@ -137,6 +137,10 @@ function enter(el = view) {
 }
 
 const favs = new Set(store("favs") || []);
+// Hidden artists leave the grid, the counts and the global search; liked songs and playlists
+// keep their tracks. They come back from Settings → Hidden artists.
+const hiddenArtists = new Set(store("hidden_artists") || []);
+const saveHidden = () => store("hidden_artists", [...hiddenArtists]);
 // short vibration on taps (Android); off in Settings → Appearance
 const haptic = (ms = 8) => { if (settings.haptics) try { navigator.vibrate?.(ms); } catch {} };
 const saveFavs = () => store("favs", [...favs]);
@@ -460,6 +464,8 @@ const ICONS = {
   edit: '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
   trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>',
   image: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/></svg>',
+  eye: '<svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+  eyeOff: '<svg viewBox="0 0 24 24"><path d="M10.6 5.1A9.8 9.8 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-2.6 3.5M6.6 6.6C3.7 8.4 2 12 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2M3 3l18 18"/></svg>',
   reset: '<svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5"/></svg>',
   translate: '<svg viewBox="0 0 24 24" class="fill"><path d="M12.87 15.07l-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11.76-2.04zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2l-4.5-12zm-2.62 7l1.62-4.33L19.12 17h-3.24z"/></svg>',
 };
@@ -547,6 +553,7 @@ async function renderHome(filter = "all") {
 function drawGrid() {
   const qn = norm(state.query);
   const list = state.artists.filter((a) => {
+    if (hiddenArtists.has(a.name)) return false;
     if (qn && !a.key.includes(qn)) return false;
     if (state.filter === "fav") return favs.has(a.name);
     if (state.filter === "best") return a.best === "true";
@@ -625,10 +632,10 @@ function searchIndex(q) {
   const hit = (k) => words.every((w) => k.includes(w));
   // titles that start with the query first, then word starts, then anything containing it
   const rank = (k) => (k.startsWith(q) ? 0 : (" " + k).includes(" " + words[0]) ? 1 : 2);
-  const tracks = gs.tracks.filter((x) => hit(x.k))
+  const tracks = gs.tracks.filter((x) => hit(x.k) && !hiddenArtists.has(x.item.artist))
     .map((x) => ({ x, r: rank(x.k) * 2 + (playableUrl(x.item.t) ? 0 : 1) }))
     .sort((a, b) => a.r - b.r).map((y) => y.x.item);
-  const eras = gs.eras.filter((x) => hit(x.k)).sort((a, b) => rank(a.k) - rank(b.k)).slice(0, 30);
+  const eras = gs.eras.filter((x) => hit(x.k) && !hiddenArtists.has(x.artist)).sort((a, b) => rank(a.k) - rank(b.k)).slice(0, 30);
   return { tracks, eras };
 }
 let globalT = 0, globalSeq = 0;
@@ -837,7 +844,7 @@ async function renderArtist(name, tabSlug, eraName) {
           <h1>${esc(a.name)}</h1>
           <div class="sub" id="a-sub">${esc(L("loadingTracker"))}</div>
         </div>
-        <button id="a-share" class="icon-btn round" aria-label="${esc(L("share"))}">${ICONS.share}</button>
+        <button id="a-more" class="icon-btn round" aria-label="${esc(L("more"))}">${ICONS.dots}</button>
         <button id="fav-toggle" class="icon-btn round ${favs.has(a.name) ? "on" : ""}" aria-label="${esc(L("favorite"))}">${ICONS.heart}</button>
       </div>
       <div class="search-row">
@@ -856,16 +863,11 @@ async function renderArtist(name, tabSlug, eraName) {
     if (artistVisualizer && !settings.reduceMotion) updateArtistVisualizer(a.name);
   });
 
-  $("#a-share").onclick = () => shareArtist(a);
+  $("#a-more").onclick = () => { haptic(); artistMenu(a); };
   const fav = $("#fav-toggle");
   fav.onclick = () => {
-    favs.has(a.name) ? favs.delete(a.name) : favs.add(a.name);
-    saveFavs();
-    if (favs.has(a.name)) setTimeout(warmSearchIndex, 2000); // its main tab joins the global search
-    fav.classList.toggle("on", favs.has(a.name));
+    toggleFav(a);
     fav.classList.remove("pop"); void fav.offsetWidth; fav.classList.add("pop");
-    haptic(12);
-    toast(L(favs.has(a.name) ? "favAdded" : "favRemoved"));
   };
 
   // filter menu
@@ -1290,6 +1292,42 @@ function shareTrack(it) {
   const title = trackTitle(it.t);
   shareText(title, [`${title}`, `${it.artist} · ${it.e.name}`, link, "", L("shareFrom")].filter((x, i) => x || i === 3).join("\n"));
 }
+// Long-press on an artist in the grid, or ⋯ on their page.
+function artistMenu(a) {
+  const fav = favs.has(a.name), hidden = hiddenArtists.has(a.name);
+  menuSheet(`
+    <div class="sheet-head">
+      <div class="thumb" style="${phStyle(a.name)}">${initial(a.name)}${imgTag(artistImgs(a.name))}</div>
+      <div class="t"><b>${esc(a.name)}</b><span>${esc(a.credit || "")}</span></div>
+    </div>`, [
+    { icon: ICONS.heart, cls: fav ? "on" : "", label: L(fav ? "favRemove" : "favAdd"), run: () => toggleFav(a) },
+    { icon: ICONS.share, label: L("share"), run: () => shareArtist(a) },
+    hidden
+      ? { icon: ICONS.eye, label: L("unhideArtist"), run: () => setArtistHidden(a.name, false) }
+      : { icon: ICONS.eyeOff, label: L("hideArtist"), cls: "danger", run: () => setArtistHidden(a.name, true, true) },
+  ]);
+}
+function toggleFav(a) {
+  favs.has(a.name) ? favs.delete(a.name) : favs.add(a.name);
+  saveFavs();
+  if (favs.has(a.name)) setTimeout(warmSearchIndex, 2000); // its main tab joins the global search
+  haptic(12);
+  toast(L(favs.has(a.name) ? "favAdded" : "favRemoved"));
+  const btn = state.artistName === a.name && $("#fav-toggle");
+  if (btn) btn.classList.toggle("on", favs.has(a.name));
+  if ($("#grid")) drawGrid();
+}
+async function setArtistHidden(name, hide, ask = false) {
+  if (hide && ask && !(await askConfirm(L("hideArtistQ", { a: name }), L("hide")))) return;
+  hide ? hiddenArtists.add(name) : hiddenArtists.delete(name);
+  saveHidden();
+  haptic(12);
+  toast(L(hide ? "artistHidden" : "artistUnhidden", { a: name }));
+  if (hide && state.artistName === name) history.length > 1 ? history.back() : (location.hash = startRoute());
+  else if ($("#grid")) drawGrid();
+  drawHiddenSettings();
+}
+
 function shareArtist(a) {
   const link = isSheetId(a.url) ? `https://docs.google.com/spreadsheets/d/${a.url}` : `https://${trackerDomain(a.url)}`;
   shareText(a.name, [L("shareArtistText", { a: a.name }), link, "", L("shareFrom")].join("\n"));
@@ -1707,24 +1745,27 @@ function trackMenu(x) {
     </div>`, items);
 }
 
-// Long-press a track row for its menu (the row's own tap still plays it).
+// Long-press a track row for its menu (the row's own tap still plays it), or an artist in the
+// grid for theirs.
 (() => {
   let timer = 0, x0 = 0, y0 = 0, fired = false;
   const cancel = () => { clearTimeout(timer); timer = 0; };
   document.addEventListener("pointerdown", (e) => {
     fired = false;
-    const tr = e.target.closest(".track");
-    if (!tr || !tr._item || e.target.closest("a, .acts, .info, .tr-btn")) return;
+    const tr = e.target.closest(".track"), card = !tr && e.target.closest("#grid .card");
+    const open = tr && tr._item && !e.target.closest("a, .acts, .info, .tr-btn") ? () => trackMenu(itemOf(tr))
+      : card && state.artists[card.dataset.i] ? () => artistMenu(state.artists[card.dataset.i]) : null;
+    if (!open) return;
     x0 = e.clientX; y0 = e.clientY;
     cancel();
-    timer = setTimeout(() => { timer = 0; fired = true; haptic(20); trackMenu(itemOf(tr)); }, 480);
+    timer = setTimeout(() => { timer = 0; fired = true; haptic(20); open(); }, 480);
   });
   document.addEventListener("pointermove", (e) => { if (timer && Math.hypot(e.clientX - x0, e.clientY - y0) > 10) cancel(); });
   document.addEventListener("pointerup", cancel);
   document.addEventListener("pointercancel", cancel);
   // the tap that ends a long press doesn't also play the track
   document.addEventListener("click", (e) => { if (fired) { fired = false; e.stopPropagation(); e.preventDefault(); } }, true);
-  document.addEventListener("contextmenu", (e) => { if (e.target.closest(".track")) e.preventDefault(); });
+  document.addEventListener("contextmenu", (e) => { if (e.target.closest(".track, #grid .card")) e.preventDefault(); });
 })();
 
 // ---------- Last.fm ----------
@@ -3102,6 +3143,11 @@ async function renderSettings() {
     </section>
 
     <section class="group">
+      <h3>${esc(L("hiddenArtists"))}</h3>
+      <div class="rows" id="s-hidden"></div>
+    </section>
+
+    <section class="group">
       <h3>${esc(L("dockTitle"))}</h3>
       <div class="rows" id="s-dock"></div>
       <div class="note">${esc(L("dockNote"))}</div>
@@ -3185,6 +3231,7 @@ async function renderSettings() {
     applyTheme(true);
   };
   drawDockSettings();
+  drawHiddenSettings();
   // titles already on screen follow at once: the player here, lists when they are drawn again
   bind("#s-emoji", "showEmoji", () => { const it = cur(); if (it) { setMarquee($("#p-title"), trackTitle(it.t)); if (npIsOpen()) renderNowPlaying(); syncNative(); } });
   bind("#s-compact", "compact", applyLook);
@@ -3270,6 +3317,22 @@ async function renderSettings() {
     upd.disabled = false;
   };
 }
+// Hidden artists: one row each, with a button to bring them back.
+function drawHiddenSettings() {
+  const box = $("#s-hidden");
+  if (!box) return;
+  const names = [...hiddenArtists].sort((x, y) => x.localeCompare(y, LOCALE));
+  box.innerHTML = names.length
+    ? names.map((n) => `
+      <div class="row hidden-row">
+        <div class="thumb" style="${phStyle(n)}">${initial(n)}${imgTag(artistImgs(n))}</div>
+        <span class="lbl">${esc(n)}</span>
+        <button class="btn ghost" data-n="${esc(n)}">${esc(L("show"))}</button>
+      </div>`).join("")
+    : `<div class="row"><span class="lbl"><small>${esc(L("noHidden"))}</small></span></div>`;
+  box.onclick = (e) => { const b = e.target.closest("[data-n]"); if (b) setArtistHidden(b.dataset.n, false); };
+}
+
 // Bottom bar: one row per section (switch to show it, arrows to move it) and the section the
 // app opens on.
 const TAB_LABELS = { all: "tabAll", best: "tabBest", updated: "tabUpdated", fav: "tabFav" };
@@ -3358,7 +3421,7 @@ function titleTapped() {
 function startDvd() {
   if ($("#dvd")) return;
   // famous artists with a tracker in the app (not the entries that point to an external site)
-  const pool = state.artists.filter((a) => a.best === "true" && isSupportedTracker(a.url));
+  const pool = state.artists.filter((a) => a.best === "true" && isSupportedTracker(a.url) && !hiddenArtists.has(a.name));
   const a = (pool.length ? pool : state.artists)[Math.floor(Math.random() * (pool.length || state.artists.length))];
   if (!a) return;
   haptic(30);

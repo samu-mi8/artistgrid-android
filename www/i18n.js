@@ -55,6 +55,7 @@ const I18N = {
     dockTitle: "Bottom bar", dockNote: "Choose which sections appear, in what order, and which one opens at launch.", startTab: "Opens at launch", moveUp: "Move up", moveDown: "Move down", showTab: "Show {t}", dockMinOne: "At least one section must stay visible",
     plCover: "Cover", plCoverChange: "Change cover", plCoverPick: "Choose a picture", plCoverAuto: "Automatic cover", plCoverSet: "Cover updated", plCoverError: "Couldn't use this picture",
     showEmoji: "Emoji in track titles", showEmojiNote: "Trackers mark tracks with emoji (⭐, 🗑️…). Turn this off to hide them.", lfmStripEmoji: "Remove emoji from scrobbles", lfmStripEmojiNote: "Titles reach Last.fm without the trackers' emoji and markers.",
+    favAdd: "Add to favorites", favRemove: "Remove from favorites", hideArtist: "Hide artist", unhideArtist: "Show artist again", hideArtistQ: "Hide {a}? They won't appear in the artist grid or in search results. You can bring them back from Settings.", hide: "Hide", show: "Show", artistHidden: "{a} hidden", artistUnhidden: "{a} is back", hiddenArtists: "Hidden artists", noHidden: "No hidden artists. Long-press an artist, or tap ⋯ on their page, to hide them.",
   },
   it: {
     eggCountdown: "Ancora {n}…", eggCorner: "Angolo! ×{n} 🎉",
@@ -109,6 +110,7 @@ const I18N = {
     dockTitle: "Barra in basso", dockNote: "Scegli quali sezioni mostrare, in che ordine e quale si apre all'avvio.", startTab: "All'avvio apri", moveUp: "Sposta su", moveDown: "Sposta giù", showTab: "Mostra {t}", dockMinOne: "Almeno una sezione deve restare visibile",
     plCover: "Copertina", plCoverChange: "Cambia copertina", plCoverPick: "Scegli un'immagine", plCoverAuto: "Copertina automatica", plCoverSet: "Copertina aggiornata", plCoverError: "Impossibile usare questa immagine",
     showEmoji: "Emoji nei titoli dei brani", showEmojiNote: "I tracker segnano i brani con delle emoji (⭐, 🗑️…). Disattiva per nasconderle.", lfmStripEmoji: "Togli le emoji dagli scrobble", lfmStripEmojiNote: "I titoli arrivano su Last.fm senza le emoji e i simboli dei tracker.",
+    favAdd: "Aggiungi ai preferiti", favRemove: "Togli dai preferiti", hideArtist: "Nascondi artista", unhideArtist: "Mostra di nuovo l'artista", hideArtistQ: "Nascondere {a}? Non comparirà più nella griglia né nei risultati di ricerca. Puoi farlo tornare dalle Impostazioni.", hide: "Nascondi", show: "Mostra", artistHidden: "{a} nascosto", artistUnhidden: "{a} è tornato", hiddenArtists: "Artisti nascosti", noHidden: "Nessun artista nascosto. Tieni premuto un artista, o tocca ⋯ nella sua pagina, per nasconderlo.",
   },
   es: {
     eggCountdown: "{n} más…", eggCorner: "¡Esquina! ×{n} 🎉",
@@ -164,6 +166,7 @@ const I18N = {
     dockTitle: "Barra inferior", dockNote: "Elige qué secciones aparecen, en qué orden y cuál se abre al iniciar.", startTab: "Al iniciar, abrir", moveUp: "Subir", moveDown: "Bajar", showTab: "Mostrar {t}", dockMinOne: "Al menos una sección debe quedar visible",
     plCover: "Portada", plCoverChange: "Cambiar portada", plCoverPick: "Elegir una imagen", plCoverAuto: "Portada automática", plCoverSet: "Portada actualizada", plCoverError: "No se pudo usar esta imagen",
     showEmoji: "Emojis en los títulos", showEmojiNote: "Los trackers marcan las canciones con emojis (⭐, 🗑️…). Desactívalo para ocultarlos.", lfmStripEmoji: "Quitar los emojis de los scrobbles", lfmStripEmojiNote: "Los títulos llegan a Last.fm sin los emojis ni las marcas de los trackers.",
+    favAdd: "Añadir a favoritos", favRemove: "Quitar de favoritos", hideArtist: "Ocultar artista", unhideArtist: "Volver a mostrar el artista", hideArtistQ: "¿Ocultar a {a}? No aparecerá en la cuadrícula ni en los resultados de búsqueda. Puedes recuperarlo desde Ajustes.", hide: "Ocultar", show: "Mostrar", artistHidden: "{a} oculto", artistUnhidden: "{a} ha vuelto", hiddenArtists: "Artistas ocultos", noHidden: "No hay artistas ocultos. Mantén pulsado un artista, o toca ⋯ en su página, para ocultarlo.",
   },
   fr: {
     eggCountdown: "Encore {n}…", eggCorner: "Coin ! ×{n} 🎉",
@@ -218,6 +221,7 @@ const I18N = {
     dockTitle: "Barre du bas", dockNote: "Choisissez les sections affichées, leur ordre et celle qui s'ouvre au démarrage.", startTab: "Au démarrage, ouvrir", moveUp: "Monter", moveDown: "Descendre", showTab: "Afficher {t}", dockMinOne: "Au moins une section doit rester visible",
     plCover: "Pochette", plCoverChange: "Changer la pochette", plCoverPick: "Choisir une image", plCoverAuto: "Pochette automatique", plCoverSet: "Pochette mise à jour", plCoverError: "Impossible d'utiliser cette image",
     showEmoji: "Emoji dans les titres", showEmojiNote: "Les trackers marquent les titres avec des emoji (⭐, 🗑️…). Désactivez pour les masquer.", lfmStripEmoji: "Retirer les emoji des scrobbles", lfmStripEmojiNote: "Les titres arrivent sur Last.fm sans les emoji ni les marques des trackers.",
+    favAdd: "Ajouter aux favoris", favRemove: "Retirer des favoris", hideArtist: "Masquer l'artiste", unhideArtist: "Afficher à nouveau l'artiste", hideArtistQ: "Masquer {a} ? Il n'apparaîtra plus dans la grille ni dans les résultats de recherche. Vous pourrez le rétablir dans les Réglages.", hide: "Masquer", show: "Afficher", artistHidden: "{a} masqué", artistUnhidden: "{a} est de retour", hiddenArtists: "Artistes masqués", noHidden: "Aucun artiste masqué. Appuyez longuement sur un artiste, ou touchez ⋯ sur sa page, pour le masquer.",
   },
   de: {
     eggCountdown: "Noch {n}…", eggCorner: "Ecke! ×{n} 🎉",
@@ -274,6 +278,7 @@ const I18N = {
     dockTitle: "Untere Leiste", dockNote: "Wähle, welche Bereiche erscheinen, in welcher Reihenfolge und welcher beim Start öffnet.", startTab: "Beim Start öffnen", moveUp: "Nach oben", moveDown: "Nach unten", showTab: "{t} anzeigen", dockMinOne: "Mindestens ein Bereich muss sichtbar bleiben",
     plCover: "Cover", plCoverChange: "Cover ändern", plCoverPick: "Bild auswählen", plCoverAuto: "Automatisches Cover", plCoverSet: "Cover aktualisiert", plCoverError: "Dieses Bild kann nicht verwendet werden",
     showEmoji: "Emojis in Songtiteln", showEmojiNote: "Tracker markieren Songs mit Emojis (⭐, 🗑️…). Ausschalten, um sie auszublenden.", lfmStripEmoji: "Emojis aus Scrobbles entfernen", lfmStripEmojiNote: "Titel kommen ohne die Emojis und Markierungen der Tracker bei Last.fm an.",
+    favAdd: "Zu Favoriten hinzufügen", favRemove: "Aus Favoriten entfernen", hideArtist: "Künstler ausblenden", unhideArtist: "Künstler wieder anzeigen", hideArtistQ: "{a} ausblenden? Er erscheint dann weder im Raster noch in Suchergebnissen. Du kannst ihn in den Einstellungen zurückholen.", hide: "Ausblenden", show: "Anzeigen", artistHidden: "{a} ausgeblendet", artistUnhidden: "{a} ist zurück", hiddenArtists: "Ausgeblendete Künstler", noHidden: "Keine ausgeblendeten Künstler. Halte einen Künstler gedrückt oder tippe auf seiner Seite auf ⋯, um ihn auszublenden.",
   },
   pt: {
     eggCountdown: "Mais {n}…", eggCorner: "Canto! ×{n} 🎉",
@@ -329,5 +334,6 @@ const I18N = {
     dockTitle: "Barra inferior", dockNote: "Escolha quais seções aparecem, em que ordem e qual abre ao iniciar.", startTab: "Ao iniciar, abrir", moveUp: "Mover para cima", moveDown: "Mover para baixo", showTab: "Mostrar {t}", dockMinOne: "Pelo menos uma seção precisa ficar visível",
     plCover: "Capa", plCoverChange: "Mudar capa", plCoverPick: "Escolher uma imagem", plCoverAuto: "Capa automática", plCoverSet: "Capa atualizada", plCoverError: "Não foi possível usar esta imagem",
     showEmoji: "Emojis nos títulos", showEmojiNote: "Os trackers marcam as músicas com emojis (⭐, 🗑️…). Desative para escondê-los.", lfmStripEmoji: "Tirar os emojis dos scrobbles", lfmStripEmojiNote: "Os títulos chegam ao Last.fm sem os emojis e marcas dos trackers.",
+    favAdd: "Adicionar aos favoritos", favRemove: "Tirar dos favoritos", hideArtist: "Ocultar artista", unhideArtist: "Mostrar o artista de novo", hideArtistQ: "Ocultar {a}? Ele não vai aparecer na grade nem nos resultados de busca. Você pode trazê-lo de volta nas Configurações.", hide: "Ocultar", show: "Mostrar", artistHidden: "{a} oculto", artistUnhidden: "{a} voltou", hiddenArtists: "Artistas ocultos", noHidden: "Nenhum artista oculto. Toque e segure um artista, ou toque em ⋯ na página dele, para ocultá-lo.",
   },
 };
