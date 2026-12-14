@@ -58,7 +58,7 @@ const DEFAULTS = {
   lang: "auto", eqOn: false, eqPreset: "flat", eqGains: [0, 0, 0, 0, 0],
   autoplay: true, translate: true, speed: 1, compact: false, reduceMotion: false, autoUpdate: true,
   theme: "dark", uiStyle: "glass", accent: "mono", bgPlay: true, shuffle: false, repeat: "off", haptics: true,
-  tabOrder: ["all", "best", "updated", "fav"], tabsHidden: [], startTab: "all",
+  tabOrder: ["all", "best", "updated", "fav"], tabsHidden: [], startTab: "all", showEmoji: true,
 };
 const settings = { ...DEFAULTS, ...(store("settings") || {}) };
 const saveSettings = () => store("settings", settings);
@@ -105,6 +105,14 @@ function L(key, vars = {}) {
 
 // ---------- utils ----------
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+// Trackers mark tracks with emoji (⭐ best, 🗑️ throwaway, 🏆…). They can be hidden from titles
+// (Settings → Appearance) and are kept out of scrobbles unless chosen otherwise. Covers emoji
+// with their modifiers, flags, joiners, variation selectors and the stars trackers use as text.
+const EMOJI_RE = /(?:\p{Extended_Pictographic}|\p{Emoji_Modifier}|\p{Regional_Indicator}|[‍︎️⃣]|[★☆✦✧⭑⭒])+/gu;
+// ©, ® and ™ count as pictographic but are part of a title's text: they stay
+const keepSymbols = (m) => (/^[©®™︎️]+$/.test(m) ? m.replace(/[︎️]/g, "") : " ");
+const stripEmoji = (s) => String(s ?? "").replace(EMOJI_RE, keepSymbols).replace(/\s+/g, " ").replace(/\(\s+/g, "(").replace(/\s+\)/g, ")").trim();
+const showTitle = (s) => (settings.showEmoji ? String(s ?? "") : stripEmoji(s));
 const norm = (s) => String(s ?? "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 const isSheetId = (u) => /^[A-Za-z0-9_-]{25,}$/.test(u);
 const trackerDomain = (u) => String(u ?? "").trim().replace(/^https?:\/\//i, "").replace(/\/.*$/, "");
@@ -1130,11 +1138,13 @@ function featCredits(t) {
   const raw = Array.isArray(t.name?.credits) ? t.name.credits.join(" ") : String(t.name?.credits ?? "");
   return (raw.match(/\([^()]*\)/g) || []).filter((g) => FEAT_RE.test(g));
 }
-function trackTitle(t) {
+// as the tracker writes it (emoji included): what scrobbles start from
+function rawTrackTitle(t) {
   const base = String(t.name?.title || t.name?.raw || (typeof t.name === "string" ? t.name : "")).trim();
   const feats = featCredits(t).filter((g) => !base.includes(g));
   return [base, ...feats].join(" ");
 }
+const trackTitle = (t) => showTitle(rawTrackTitle(t));
 
 function qualityClass(q) {
   const n = norm(q);
@@ -1148,8 +1158,8 @@ function trackEl(item, showEra) {
   const el = document.createElement("div");
   el.className = "track";
   el._item = item;
-  const title = String(t.name?.title ?? t.name?.raw ?? t.name ?? "");
-  const credits = (Array.isArray(t.name?.credits) ? t.name.credits : []).join(" ");
+  const title = showTitle(t.name?.title ?? t.name?.raw ?? t.name ?? "");
+  const credits = showTitle((Array.isArray(t.name?.credits) ? t.name.credits : []).join(" "));
   const playable = !!playableUrl(t);
   const on = sameTrack(cur(), item);
   if (on) el.classList.add("playing");
@@ -1726,7 +1736,7 @@ const LASTFM_API = "https://ws.audioscrobbler.com/2.0/";
 const LASTFM_BUILD = { key: "__LASTFM_API_KEY__", secret: "__LASTFM_API_SECRET__" };
 const isLfmKey = (s) => /^[0-9a-f]{32}$/i.test(String(s || "").trim());
 const lfmBuildKey = () => isLfmKey(LASTFM_BUILD.key) && isLfmKey(LASTFM_BUILD.secret);
-const lfm = { user: "", sk: "", key: "", secret: "", scrobble: true, nowPlaying: true, love: true, ...(store("lastfm") || {}) };
+const lfm = { user: "", sk: "", key: "", secret: "", scrobble: true, nowPlaying: true, love: true, stripEmoji: true, ...(store("lastfm") || {}) };
 const saveLfm = () => store("lastfm", lfm);
 let lfmQueue = store("lastfm_queue") || [];
 function lfmCreds() {
@@ -1804,14 +1814,17 @@ function lfmSignOut(expired = false) {
   if (location.hash === "#/settings") { const y = window.scrollY; renderSettings(); window.scrollTo(0, y); }
 }
 
-// Titles as Last.fm knows them: no emoji or tracker markers, no version tags like "[V2]";
-// featured artists stay. The era goes in as the album.
-const lfmClean = (s) => String(s ?? "").replace(/\p{Extended_Pictographic}|[★☆✦✧️]/gu, "").replace(/\s*\[[^\]]*\]/g, "").replace(/\s+/g, " ").trim();
+// Titles as Last.fm knows them: no version tags like "[V2]" and, unless chosen otherwise in
+// Settings, no emoji or tracker markers; featured artists stay. The era goes in as the album.
+const lfmClean = (s) => {
+  const x = String(s ?? "").replace(/\s*\[[^\]]*\]/g, "");
+  return (lfm.stripEmoji ? stripEmoji(x) : x).replace(/\s+/g, " ").trim();
+};
 function lfmMeta(it) {
   const dur = it === cur() && isFinite(audio.duration) && audio.duration > 0 ? Math.round(audio.duration) : parseDur(it.t.track_length || it.t.length);
   return {
     artist: lfmClean(String(it.artist || "").replace(/\s*\(.*?\)/g, "")),
-    track: lfmClean(trackTitle(it.t)),
+    track: lfmClean(rawTrackTitle(it.t)),
     album: lfmClean(it.e?.name),
     duration: dur || "",
   };
@@ -2940,6 +2953,7 @@ async function renderSettings() {
         <label class="row"><span class="lbl">${esc(L("compactGrid"))}</span>${sw("s-compact", settings.compact)}</label>
         <label class="row"><span class="lbl">${esc(L("reduceMotion"))}</span>${sw("s-motion", settings.reduceMotion)}</label>
         <label class="row"><span class="lbl">${esc(L("haptics"))}</span>${sw("s-haptics", settings.haptics)}</label>
+        <label class="row"><span class="lbl">${esc(L("showEmoji"))}<small>${esc(L("showEmojiNote"))}</small></span>${sw("s-emoji", settings.showEmoji)}</label>
       </div>
     </section>
 
@@ -2959,7 +2973,8 @@ async function renderSettings() {
         </div>
         <label class="row"><span class="lbl">${esc(L("lfmScrobble"))}<small>${esc(L("lfmScrobbleNote"))}</small></span>${sw("s-lfm-scrobble", lfm.scrobble)}</label>
         <label class="row"><span class="lbl">${esc(L("lfmNowPlaying"))}</span>${sw("s-lfm-np", lfm.nowPlaying)}</label>
-        <label class="row"><span class="lbl">${esc(L("lfmLove"))}</span>${sw("s-lfm-love", lfm.love)}</label>` : `
+        <label class="row"><span class="lbl">${esc(L("lfmLove"))}</span>${sw("s-lfm-love", lfm.love)}</label>
+        <label class="row"><span class="lbl">${esc(L("lfmStripEmoji"))}<small>${esc(L("lfmStripEmojiNote"))}</small></span>${sw("s-lfm-emoji", lfm.stripEmoji)}</label>` : `
         <div class="row col lfm-form">
           <span class="lbl">${esc(L("lfmIntro"))}<small>${esc(L("lfmPassNote"))}</small></span>
           <input class="field" id="lfm-user" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="${esc(L("lfmUser"))}" />
@@ -3026,6 +3041,8 @@ async function renderSettings() {
     applyTheme(true);
   };
   drawDockSettings();
+  // titles already on screen follow at once: the player here, lists when they are drawn again
+  bind("#s-emoji", "showEmoji", () => { const it = cur(); if (it) { setMarquee($("#p-title"), trackTitle(it.t)); if (npIsOpen()) renderNowPlaying(); syncNative(); } });
   bind("#s-compact", "compact", applyLook);
   bind("#s-motion", "reduceMotion", applyLook);
   bind("#s-autoupd", "autoUpdate");
@@ -3063,6 +3080,7 @@ async function renderSettings() {
     lfmBind("#s-lfm-scrobble", "scrobble");
     lfmBind("#s-lfm-np", "nowPlaying");
     lfmBind("#s-lfm-love", "love");
+    lfmBind("#s-lfm-emoji", "stripEmoji");
     lfmFlush();
   } else {
     const btn = $("#lfm-in"), st = $("#lfm-status");
