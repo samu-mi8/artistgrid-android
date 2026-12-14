@@ -53,6 +53,16 @@ public class ProxyWebViewClient extends BridgeWebViewClient {
         coverDir.mkdirs();
     }
 
+    /**
+     * Embedded players (the SoundCloud widget) load in an iframe: only navigations of the page
+     * itself go through Capacitor, which opens other sites in the browser.
+     */
+    @Override
+    public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+        if (!request.isForMainFrame()) return false;
+        return super.shouldOverrideUrlLoading(view, request);
+    }
+
     @Override
     public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
         Uri uri = request.getUrl();
