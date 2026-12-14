@@ -52,6 +52,7 @@ const I18N = {
     lfmBadKey: "Invalid API key or secret", lfmError: "Couldn't reach Last.fm. Check your connection.", lfmScrobble: "Scrobble tracks",
     lfmScrobbleNote: "A track is scrobbled once half of it, or 4 minutes, has played.", lfmNowPlaying: "Show what's playing now", lfmLove: "Love liked tracks on Last.fm",
     lfmPending: ["{n} scrobble waiting to be sent", "{n} scrobbles waiting to be sent"], lfmExpired: "Last.fm session expired: connect again in Settings",
+    dockTitle: "Bottom bar", dockNote: "Choose which sections appear, in what order, and which one opens at launch.", startTab: "Opens at launch", moveUp: "Move up", moveDown: "Move down", showTab: "Show {t}", dockMinOne: "At least one section must stay visible",
   },
   it: {
     eggCountdown: "Ancora {n}…", eggCorner: "Angolo! ×{n} 🎉",
@@ -103,6 +104,7 @@ const I18N = {
     lfmScrobbleNote: "Un brano viene registrato dopo che ne hai ascoltato metà, o 4 minuti.", lfmNowPlaying: "Mostra cosa stai ascoltando",
     lfmLove: "Metti ♥ su Last.fm ai brani che ti piacciono", lfmPending: ["{n} scrobble in attesa di invio", "{n} scrobble in attesa di invio"],
     lfmExpired: "Sessione Last.fm scaduta: ricollegati dalle Impostazioni",
+    dockTitle: "Barra in basso", dockNote: "Scegli quali sezioni mostrare, in che ordine e quale si apre all'avvio.", startTab: "All'avvio apri", moveUp: "Sposta su", moveDown: "Sposta giù", showTab: "Mostra {t}", dockMinOne: "Almeno una sezione deve restare visibile",
   },
   es: {
     eggCountdown: "{n} más…", eggCorner: "¡Esquina! ×{n} 🎉",
@@ -155,6 +157,7 @@ const I18N = {
     lfmScrobble: "Hacer scrobble", lfmScrobbleNote: "Una canción se registra cuando has escuchado la mitad, o 4 minutos.", lfmNowPlaying: "Mostrar lo que suena ahora",
     lfmLove: "Marcar con ♥ en Last.fm las canciones que te gustan", lfmPending: ["{n} scrobble pendiente de envío", "{n} scrobbles pendientes de envío"],
     lfmExpired: "Sesión de Last.fm caducada: vuelve a conectar en Ajustes",
+    dockTitle: "Barra inferior", dockNote: "Elige qué secciones aparecen, en qué orden y cuál se abre al iniciar.", startTab: "Al iniciar, abrir", moveUp: "Subir", moveDown: "Bajar", showTab: "Mostrar {t}", dockMinOne: "Al menos una sección debe quedar visible",
   },
   fr: {
     eggCountdown: "Encore {n}…", eggCorner: "Coin ! ×{n} 🎉",
@@ -206,6 +209,7 @@ const I18N = {
     lfmScrobble: "Scrobbler les titres", lfmScrobbleNote: "Un titre est scrobblé après la moitié de son écoute, ou 4 minutes.", lfmNowPlaying: "Afficher l'écoute en cours",
     lfmLove: "Mettre ♥ sur Last.fm aux titres likés", lfmPending: ["{n} scrobble en attente d'envoi", "{n} scrobbles en attente d'envoi"],
     lfmExpired: "Session Last.fm expirée : reconnectez-vous dans les Réglages",
+    dockTitle: "Barre du bas", dockNote: "Choisissez les sections affichées, leur ordre et celle qui s'ouvre au démarrage.", startTab: "Au démarrage, ouvrir", moveUp: "Monter", moveDown: "Descendre", showTab: "Afficher {t}", dockMinOne: "Au moins une section doit rester visible",
   },
   de: {
     eggCountdown: "Noch {n}…", eggCorner: "Ecke! ×{n} 🎉",
@@ -259,6 +263,7 @@ const I18N = {
     lfmScrobbleNote: "Ein Titel wird gescrobbelt, sobald die Hälfte oder 4 Minuten gespielt wurden.", lfmNowPlaying: "Zeigen, was gerade läuft",
     lfmLove: "Lieblingssongs auf Last.fm mit ♥ markieren", lfmPending: ["{n} Scrobble wartet auf den Versand", "{n} Scrobbles warten auf den Versand"],
     lfmExpired: "Last.fm-Sitzung abgelaufen: in den Einstellungen neu verbinden",
+    dockTitle: "Untere Leiste", dockNote: "Wähle, welche Bereiche erscheinen, in welcher Reihenfolge und welcher beim Start öffnet.", startTab: "Beim Start öffnen", moveUp: "Nach oben", moveDown: "Nach unten", showTab: "{t} anzeigen", dockMinOne: "Mindestens ein Bereich muss sichtbar bleiben",
   },
   pt: {
     eggCountdown: "Mais {n}…", eggCorner: "Canto! ×{n} 🎉",
@@ -311,5 +316,6 @@ const I18N = {
     lfmScrobbleNote: "Uma música é registrada depois que metade dela, ou 4 minutos, tocou.", lfmNowPlaying: "Mostrar o que está tocando",
     lfmLove: "Marcar com ♥ no Last.fm as músicas curtidas", lfmPending: ["{n} scrobble aguardando envio", "{n} scrobbles aguardando envio"],
     lfmExpired: "Sessão do Last.fm expirada: conecte de novo nas Configurações",
+    dockTitle: "Barra inferior", dockNote: "Escolha quais seções aparecem, em que ordem e qual abre ao iniciar.", startTab: "Ao iniciar, abrir", moveUp: "Mover para cima", moveDown: "Mover para baixo", showTab: "Mostrar {t}", dockMinOne: "Pelo menos uma seção precisa ficar visível",
   },
 };

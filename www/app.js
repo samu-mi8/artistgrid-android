@@ -58,6 +58,7 @@ const DEFAULTS = {
   lang: "auto", eqOn: false, eqPreset: "flat", eqGains: [0, 0, 0, 0, 0],
   autoplay: true, translate: true, speed: 1, compact: false, reduceMotion: false, autoUpdate: true,
   theme: "dark", uiStyle: "glass", accent: "mono", bgPlay: true, shuffle: false, repeat: "off", haptics: true,
+  tabOrder: ["all", "best", "updated", "fav"], tabsHidden: [], startTab: "all",
 };
 const settings = { ...DEFAULTS, ...(store("settings") || {}) };
 const saveSettings = () => store("settings", settings);
@@ -368,17 +369,42 @@ function playableUrl(track) {
 const HOME_TITLES = { all: null, best: "titleBest", updated: "titleUpdated", fav: "tabFav" };
 const FILTER_ROUTES = { all: "#/", best: "#/best", updated: "#/updated", fav: "#/fav" };
 
+// The sections of the bottom bar can be reordered and hidden in Settings, and any of them can be
+// the one the app opens on. A hidden section stays reachable (Back, links): it only leaves the bar.
+const TAB_KEYS = Object.keys(FILTER_ROUTES);
+function tabOrder() {
+  const saved = (Array.isArray(settings.tabOrder) ? settings.tabOrder : []).filter((k, i, a) => TAB_KEYS.includes(k) && a.indexOf(k) === i);
+  return [...saved, ...TAB_KEYS.filter((k) => !saved.includes(k))];
+}
+const tabShown = (k) => !(settings.tabsHidden || []).includes(k);
+function visibleTabs() {
+  const v = tabOrder().filter(tabShown);
+  return v.length ? v : ["all"];
+}
+const startTab = () => (visibleTabs().includes(settings.startTab) ? settings.startTab : visibleTabs()[0]);
+const startRoute = () => FILTER_ROUTES[startTab()];
+function applyTabs() {
+  const bar = $("#tabs-bar"), shown = visibleTabs();
+  for (const k of tabOrder()) {
+    const b = bar.querySelector(`.tab[data-f="${k}"]`);
+    b.hidden = !shown.includes(k);
+    bar.appendChild(b); // re-appending moves it: the bar follows the saved order
+  }
+  bar.style.setProperty("--tabs", shown.length);
+  setChrome({ sub: document.body.classList.contains("in-sub"), tab: bar.querySelector(".tab.on")?.dataset.f ?? null });
+}
+
 function setChrome({ sub, tab = state.filter }) {
   document.body.classList.toggle("in-sub", !!sub);
   document.querySelectorAll("#tabs-bar .tab").forEach((b) => b.classList.toggle("on", b.dataset.f === tab));
-  $("#lens").classList.toggle("none", !tab);
+  $("#lens").classList.toggle("none", !tab || !visibleTabs().includes(tab));
   moveLens();
 }
 
 // Slides the glass lens under the active tab.
 function moveLens() {
   const on = $("#tabs-bar .tab.on"), lens = $("#lens");
-  if (!on) return;
+  if (!on || on.hidden) return;
   lens.style.width = on.offsetWidth + "px";
   lens.style.transform = `translateX(${on.offsetLeft}px)`;
   requestAnimationFrame(() => lens.classList.add("ready"));
@@ -398,12 +424,12 @@ window.addEventListener("scroll", onScroll, { passive: true });
 $("#tabs-bar").onclick = (e) => {
   const b = e.target.closest(".tab"); if (!b) return;
   const target = FILTER_ROUTES[b.dataset.f];
-  if (location.hash === target || (!location.hash && target === "#/")) { window.scrollTo({ top: 0, behavior: settings.reduceMotion ? "auto" : "smooth" }); return; }
+  if (location.hash === target || ((!location.hash || location.hash === "#") && target === "#/")) { window.scrollTo({ top: 0, behavior: settings.reduceMotion ? "auto" : "smooth" }); return; }
   // switching tabs on the home replaces history so Back leaves the app instead of cycling tabs
   if (!document.body.classList.contains("in-sub")) location.replace(target);
   else location.hash = target;
 };
-$("#back").onclick = () => (history.length > 1 ? history.back() : (location.hash = "#/"));
+$("#back").onclick = () => (history.length > 1 ? history.back() : (location.hash = startRoute()));
 
 const ICONS = {
   gear: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>',
@@ -2830,6 +2856,12 @@ async function renderSettings() {
     </section>
 
     <section class="group">
+      <h3>${esc(L("dockTitle"))}</h3>
+      <div class="rows" id="s-dock"></div>
+      <div class="note">${esc(L("dockNote"))}</div>
+    </section>
+
+    <section class="group">
       <h3>Last.fm</h3>
       <div class="rows">
         ${lfm.sk ? `
@@ -2905,6 +2937,7 @@ async function renderSettings() {
     haptic(12);
     applyTheme(true);
   };
+  drawDockSettings();
   bind("#s-compact", "compact", applyLook);
   bind("#s-motion", "reduceMotion", applyLook);
   bind("#s-autoupd", "autoUpdate");
@@ -2987,6 +3020,52 @@ async function renderSettings() {
     upd.disabled = false;
   };
 }
+// Bottom bar: one row per section (switch to show it, arrows to move it) and the section the
+// app opens on.
+const TAB_LABELS = { all: "tabAll", best: "tabBest", updated: "tabUpdated", fav: "tabFav" };
+function drawDockSettings() {
+  const box = $("#s-dock");
+  if (!box) return;
+  const order = tabOrder(), shown = visibleTabs();
+  const opt = (v, label, sel) => `<option value="${esc(v)}" ${sel ? "selected" : ""}>${esc(label)}</option>`;
+  box.innerHTML = order.map((k, i) => `
+    <div class="row dock-row" data-k="${k}">
+      <span class="dock-ic" aria-hidden="true">${$(`#tabs-bar .tab[data-f="${k}"] svg`).outerHTML}</span>
+      <span class="lbl">${esc(L(TAB_LABELS[k]))}</span>
+      <button class="icon-btn dock-mv" data-d="-1" ${i ? "" : "disabled"} aria-label="${esc(L("moveUp"))}"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></button>
+      <button class="icon-btn dock-mv" data-d="1" ${i < order.length - 1 ? "" : "disabled"} aria-label="${esc(L("moveDown"))}"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>
+      <input type="checkbox" class="switch dock-sw" ${tabShown(k) ? "checked" : ""} aria-label="${esc(L("showTab", { t: L(TAB_LABELS[k]) }))}" />
+    </div>`).join("") + `
+    <label class="row"><span class="lbl">${esc(L("startTab"))}</span>
+      <span class="select-wrap"><select class="select" id="s-start">
+        ${shown.map((k) => opt(k, L(TAB_LABELS[k]), k === startTab())).join("")}
+      </select></span>
+    </label>`;
+  const changed = () => { saveSettings(); applyTabs(); drawDockSettings(); };
+  box.onclick = (e) => {
+    const mv = e.target.closest(".dock-mv"); if (!mv) return;
+    const k = mv.closest(".dock-row").dataset.k, o = tabOrder(), i = o.indexOf(k), j = i + +mv.dataset.d;
+    if (j < 0 || j >= o.length) return;
+    [o[i], o[j]] = [o[j], o[i]];
+    settings.tabOrder = o;
+    haptic();
+    changed();
+    box.querySelector(`.dock-row[data-k="${k}"] .dock-mv[data-d="${mv.dataset.d}"]:not([disabled])`)?.focus();
+  };
+  box.onchange = (e) => {
+    if (e.target.id === "s-start") { settings.startTab = e.target.value; saveSettings(); return; }
+    const sw = e.target.closest(".dock-sw"); if (!sw) return;
+    const k = sw.closest(".dock-row").dataset.k;
+    const hidden = new Set(settings.tabsHidden || []);
+    if (sw.checked) hidden.delete(k);
+    else if (TAB_KEYS.filter((x) => !hidden.has(x) && x !== k).length) hidden.add(k);
+    else { sw.checked = true; toast(L("dockMinOne")); return; }
+    settings.tabsHidden = [...hidden];
+    haptic();
+    changed();
+  };
+}
+
 // the version really installed (from the APK), so the update check can't disagree with it
 async function installedVersion() {
   // a failed read isn't cached, so the fallback can't stick for the whole session
@@ -3110,6 +3189,9 @@ applyTheme();
 loadSystemColors();
 restoreSession();
 installedVersion();
+applyTabs();
+// a fresh launch opens on the section chosen in Settings (links to a page keep their own)
+if (!location.hash.replace(/^#\/?/, "")) history.replaceState(null, "", startRoute());
 window.addEventListener("hashchange", route);
 route();
 setTimeout(autoCheckUpdates, 1500);
