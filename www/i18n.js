@@ -39,6 +39,7 @@ const I18N = {
     updateError: "Couldn't check for updates", autoUpdates: "Check at startup", newVersion: "Version {v} is available: open Settings to download it",
     about: "About", sourceCode: "Source code on GitHub", website: "ArtistGrid website",
     disclaimer: "The official ArtistGrid app for Android. Trackers belong to their authors.",
+    like: "Like", likedAdded: "Added to Liked songs", likedRemoved: "Removed from Liked songs",
   },
   it: {
     eggCountdown: "Ancora {n}…", eggCorner: "Angolo! ×{n} 🎉",
@@ -76,6 +77,7 @@ const I18N = {
     updateError: "Impossibile controllare gli aggiornamenti", autoUpdates: "Controlla all'avvio", newVersion: "È disponibile la versione {v}: aprila dalle Impostazioni",
     about: "Informazioni", sourceCode: "Codice sorgente su GitHub", website: "Sito di ArtistGrid",
     disclaimer: "L'app ufficiale di ArtistGrid per Android. I tracker appartengono ai rispettivi autori.",
+    like: "Mi piace", likedAdded: "Aggiunto a Brani che ti piacciono", likedRemoved: "Tolto da Brani che ti piacciono",
   },
   es: {
     eggCountdown: "{n} más…", eggCorner: "¡Esquina! ×{n} 🎉",
@@ -113,6 +115,7 @@ const I18N = {
     updateError: "No se pudieron buscar actualizaciones", autoUpdates: "Comprobar al iniciar", newVersion: "La versión {v} está disponible: ábrela en Ajustes",
     about: "Información", sourceCode: "Código fuente en GitHub", website: "Sitio web de ArtistGrid",
     disclaimer: "La app oficial de ArtistGrid para Android. Los trackers pertenecen a sus autores.",
+    like: "Me gusta", likedAdded: "Añadida a Canciones que te gustan", likedRemoved: "Quitada de Canciones que te gustan",
   },
   fr: {
     eggCountdown: "Encore {n}…", eggCorner: "Coin ! ×{n} 🎉",
@@ -150,6 +153,7 @@ const I18N = {
     updateError: "Impossible de vérifier les mises à jour", autoUpdates: "Vérifier au démarrage", newVersion: "La version {v} est disponible : ouvrez les Réglages",
     about: "À propos", sourceCode: "Code source sur GitHub", website: "Site d'ArtistGrid",
     disclaimer: "L'app officielle d'ArtistGrid pour Android. Les trackers appartiennent à leurs auteurs.",
+    like: "J'aime", likedAdded: "Ajouté aux Titres likés", likedRemoved: "Retiré des Titres likés",
   },
   de: {
     eggCountdown: "Noch {n}…", eggCorner: "Ecke! ×{n} 🎉",
@@ -187,6 +191,7 @@ const I18N = {
     updateError: "Updates konnten nicht geprüft werden", autoUpdates: "Beim Start prüfen", newVersion: "Version {v} ist verfügbar: öffne die Einstellungen",
     about: "Info", sourceCode: "Quellcode auf GitHub", website: "ArtistGrid-Website",
     disclaimer: "Die offizielle ArtistGrid-App für Android. Die Tracker gehören ihren Autoren.",
+    like: "Gefällt mir", likedAdded: "Zu Lieblingssongs hinzugefügt", likedRemoved: "Aus Lieblingssongs entfernt",
   },
   pt: {
     eggCountdown: "Mais {n}…", eggCorner: "Canto! ×{n} 🎉",
@@ -224,5 +229,6 @@ const I18N = {
     updateError: "Não foi possível verificar atualizações", autoUpdates: "Verificar ao iniciar", newVersion: "A versão {v} está disponível: abra as Configurações",
     about: "Sobre", sourceCode: "Código-fonte no GitHub", website: "Site do ArtistGrid",
     disclaimer: "O app oficial do ArtistGrid para Android. Os trackers pertencem aos seus autores.",
+    like: "Curtir", likedAdded: "Adicionada às Músicas curtidas", likedRemoved: "Removida das Músicas curtidas",
   },
 };

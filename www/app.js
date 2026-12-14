@@ -972,6 +972,7 @@ function trackListClick(ev) {
   if (!tr) return;
   const item = { ...tr._item, artist: tr._item.artist || state.artistName };
   if (ev.target.closest(".share-track")) { shareTrack(item); return; }
+  if (ev.target.closest(".like-track")) { toggleLike(item); return; }
   if (ev.target.closest("a")) return;
   // the info button (or a row that can't play) opens the details; anywhere else plays the track
   if (ev.target.closest(".info") || !playableUrl(item.t)) {
@@ -980,7 +981,7 @@ function trackListClick(ev) {
     return;
   }
   haptic();
-  if (cur()?.t === item.t) togglePlay();
+  if (sameTrack(cur(), item)) togglePlay();
   else playItem(tr._item, tr.closest(".era-body, #list, .g-tracks"));
 }
 
@@ -1096,9 +1097,10 @@ function trackEl(item, showEra) {
   const title = String(t.name?.title ?? t.name?.raw ?? t.name ?? "");
   const credits = (Array.isArray(t.name?.credits) ? t.name.credits : []).join(" ");
   const playable = !!playableUrl(t);
-  const on = cur() && cur().t === t;
+  const on = sameTrack(cur(), item);
   if (on) el.classList.add("playing");
   if (playable) el.classList.add("can-play");
+  if (isLiked(item)) el.classList.add("liked");
   const tags = [
     t.available_length && `<span class="tag">${esc(t.available_length)}</span>`,
     t.quality && `<span class="tag ${qualityClass(t.quality)}">${esc(t.quality)}</span>`,
@@ -1114,13 +1116,17 @@ function trackEl(item, showEra) {
     </button>
     <div class="body">
       ${showEra ? `<div class="era-tag">${esc(item.artist ? item.artist + " · " + e.name : e.name)}</div>` : ""}
-      <div class="tt">${esc(title)}</div>
+      <div class="tt">${esc(title)}${LIKED_ICON}</div>
       ${credits ? `<div class="cr">${esc(credits)}</div>` : ""}
       ${tags ? `<div class="meta">${tags}</div>` : ""}
       ${t.notes ? `<div class="notes">${esc(t.notes)}</div>` : ""}
-      ${links ? `<div class="lnk">${links}<button class="share-track">${ICONS.share}<span>${esc(L("share"))}</span></button></div>` : ""}
+      ${links ? `<div class="lnk">${links}</div>` : ""}
+      <div class="acts">
+        <button class="act like-track">${ICONS.heart}<span>${esc(L("like"))}</span></button>
+        ${links ? `<button class="act share-track">${ICONS.share}<span>${esc(L("share"))}</span></button>` : ""}
+      </div>
     </div>
-    ${t.notes || links || credits.length > 60 ? `<button class="info icon-btn" aria-label="${esc(L("details"))}"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>` : ""}`;
+    <button class="info icon-btn" aria-label="${esc(L("details"))}"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>`;
   return el;
 }
 
@@ -1218,6 +1224,55 @@ function shareTrack(it) {
 function shareArtist(a) {
   const link = isSheetId(a.url) ? `https://docs.google.com/spreadsheets/d/${a.url}` : `https://${trackerDomain(a.url)}`;
   shareText(a.name, [L("shareArtistText", { a: a.name }), link, "", L("shareFrom")].join("\n"));
+}
+
+// ---------- liked tracks ----------
+// Saved tracks keep what's needed to show and play them again (title, credits, links, era name
+// and cover), so they stay available offline and without opening the artist first.
+const LIKED_ICON = '<svg viewBox="0 0 24 24" class="liked-ic" aria-hidden="true"><path d="M12 20s-7-4.5-9.2-8.7A5.2 5.2 0 0 1 12 6.4a5.2 5.2 0 0 1 9.2 4.9C19 15.5 12 20 12 20z"/></svg>';
+const lib = (() => {
+  const d = store("library") || {};
+  return { liked: Array.isArray(d.liked) ? d.liked : [] };
+})();
+const saveLib = () => store("library", lib);
+
+// One id per track across tabs, playlists and sessions: artist, full title (version tags
+// included) and first link. Rows on an artist page don't carry the artist: it's the page's.
+const trackIds = new WeakMap();
+function trackId(x) {
+  if (!x?.t) return "";
+  if (trackIds.has(x.t)) return trackIds.get(x.t);
+  const artist = x.artist || state.artistName;
+  const raw = x.t.name?.raw || x.t.name?.title || (typeof x.t.name === "string" ? x.t.name : "");
+  const id = `${nameKey(artist)}|${norm(raw).replace(/\s+/g, " ").trim()}|${x.t.links?.[0]?.url || ""}`;
+  if (artist) trackIds.set(x.t, id);
+  return id;
+}
+const sameTrack = (a, b) => !!(a && b) && (a.t === b.t || trackId(a) === trackId(b));
+const itemOf = (el) => ({ ...el._item, artist: el._item.artist || state.artistName });
+const libItem = (x) => ({
+  k: trackId(x), artist: x.artist, at: Date.now(), t: slimTrack(x.t),
+  e: { name: x.e?.name || "", cover_art: x.e?.cover_art || "", color: x.e?.color || "" },
+});
+
+let likedKeys = new Set(lib.liked.map((x) => x.k));
+const isLiked = (x) => likedKeys.has(trackId(x));
+function toggleLike(x) {
+  const k = trackId(x);
+  if (!k || !x.artist) return;
+  const on = !likedKeys.has(k);
+  if (on) lib.liked.unshift(libItem(x));
+  else lib.liked = lib.liked.filter((y) => y.k !== k);
+  likedKeys = new Set(lib.liked.map((y) => y.k));
+  saveLib();
+  haptic(12);
+  toast(L(on ? "likedAdded" : "likedRemoved"));
+  refreshLikes();
+}
+// every heart on screen follows the change
+function refreshLikes() {
+  $("#np-fav").classList.toggle("on", !!cur() && isLiked(cur()));
+  document.querySelectorAll(".track").forEach((el) => el._item && el.classList.toggle("liked", isLiked(itemOf(el))));
 }
 
 // ---------- high-resolution covers ----------
@@ -1464,7 +1519,7 @@ function startCurrent(direct = false, autoplay = true, seek = 0) {
   setImg($("#p-cover"), coverListHi(it), true);
   bar.style.transform = "scaleX(0)";
   document.querySelectorAll(".track").forEach((el) => {
-    const on = el._item?.t === t;
+    const on = !!el._item && sameTrack(it, itemOf(el));
     el.classList.toggle("playing", on);
     el.querySelector(".play")?.classList.toggle("on", on);
   });
@@ -1716,7 +1771,7 @@ function renderNowPlaying() {
   if (tintFor !== it) { tintFor = it; setTint(eraTint(it.e)); }
   setImg($("#np-cover"), coverListHi(it), true);
   setImg($("#np-bg-img"), coverListHi(it), true);
-  $("#np-fav").classList.toggle("on", favs.has(it.artist));
+  $("#np-fav").classList.toggle("on", isLiked(it));
   $("#np-play-icon").setAttribute("d", audio.paused ? PLAY_D : PAUSE_D);
   $("#np-shuffle").classList.toggle("on", settings.shuffle);
   $("#np-repeat").classList.toggle("on", settings.repeat !== "off");
@@ -2087,19 +2142,19 @@ $("#np-speed").onclick = () => {
   $("#np-speed").textContent = settings.speed + "×";
 };
 $("#np-share").onclick = () => { const it = cur(); if (it) shareTrack(it); };
+// the heart in the player likes the track (the artist's own heart is on the artist page)
 $("#np-fav").onclick = () => {
   const it = cur(); if (!it) return;
-  favs.has(it.artist) ? favs.delete(it.artist) : favs.add(it.artist);
-  saveFavs();
-  $("#np-fav").classList.toggle("on", favs.has(it.artist));
-  if (state.artistName === it.artist) $("#fav-toggle")?.classList.toggle("on", favs.has(it.artist));
-  toast(L(favs.has(it.artist) ? "favAdded" : "favRemoved"));
+  const btn = $("#np-fav");
+  toggleLike(it);
+  btn.classList.remove("pop"); void btn.offsetWidth; btn.classList.add("pop");
 };
-const goToArtist = () => {
-  const it = cur(); if (!it?.artist) return;
-  const target = "#/a/" + encodeURIComponent(it.artist);
-  closeNowPlaying().then(() => { if (!location.hash.startsWith(target)) location.hash = target; });
-};
+function openArtistPage(name) {
+  if (!name) return;
+  const target = "#/a/" + encodeURIComponent(name);
+  closeNowPlaying().then(() => { if (location.hash !== target && !location.hash.startsWith(target + "/")) location.hash = target; });
+}
+const goToArtist = () => openArtistPage(cur()?.artist);
 $("#np-artist").onclick = goToArtist;
 $("#np-go-artist").onclick = goToArtist;
 $("#np-eq").onclick = () => closeNowPlaying().then(() => { location.hash = "#/settings"; });

@@ -385,8 +385,15 @@ svg.fill { fill: currentColor; stroke: none; }
 .g-era b { font-size: 13.5px; }
 .g-era span { font-size: 12px; color: var(--muted); }
 .g-note { padding: 12px 4px 0; text-align: center; }
-.lnk .share-track { display: inline-flex; align-items: center; gap: 5px; padding: 0; font-size: 12px; font-weight: 600; color: var(--accent); }
-.lnk .share-track svg { width: 14px; height: 14px; }
+/* actions under an expanded track: like, share */
+.track .acts { display: none; align-items: center; gap: 16px; flex-wrap: wrap; margin-top: 9px; }
+.track.expanded .acts { display: flex; }
+.track .act { display: inline-flex; align-items: center; gap: 5px; padding: 0; font-size: 12px; font-weight: 600; color: var(--accent); }
+.track .act svg { width: 14px; height: 14px; }
+.track.liked .like-track { color: var(--fav); }
+.track.liked .like-track svg { fill: var(--fav); stroke: var(--fav); }
+.track .liked-ic { display: none; width: 13px; height: 13px; margin-left: 6px; vertical-align: -1px; fill: var(--fav); stroke: var(--fav); }
+.track.liked .liked-ic { display: inline-block; }
 .era-tag { font-size: 11px; color: var(--muted); margin-bottom: 2px; }
 
 .state { text-align: center; color: var(--muted); padding: 50px 20px; }
@@ -875,3 +882,5 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+#np-fav.pop { animation: pop .45s var(--spring); }
