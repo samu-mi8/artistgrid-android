@@ -36,9 +36,11 @@
     </div>
     <div id="p-progress"><div id="p-bar"></div></div>
   </div>
-  <!-- fx: streamed through the in-app proxy so the equalizer can process it; raw: direct fallback -->
+  <!-- raw: the remote file played directly (two, so the next track can load while one plays);
+       fx: streamed through the in-app proxy so the equalizer can process it -->
   <audio id="audio-fx" preload="none"></audio>
   <audio id="audio-raw" preload="none"></audio>
+  <audio id="audio-raw-2" preload="none"></audio>
 
   <nav id="dock">
     <button id="back" class="glass dock-btn" data-i18n-aria="back">
