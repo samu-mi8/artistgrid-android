@@ -950,3 +950,10 @@ body.reduce-motion *, body.reduce-motion *::before, body.reduce-motion *::after 
 [data-style="material"] .sheet { border-radius: 28px 28px 0 0; }
 [data-style="material"] .field { border-radius: 8px; border-color: var(--md-outline); background: transparent; }
 
+/* Last.fm sign-in in Settings */
+.lfm-form { gap: 10px; }
+.lfm-form .btn { align-self: flex-start; }
+.lfm-keynote { color: var(--muted); font-size: 12px; }
+.lfm-keynote a { color: var(--link); }
+.lfm-status { color: var(--bad); font-size: 12.5px; min-height: 1em; }
+.lfm-status:empty { display: none; }

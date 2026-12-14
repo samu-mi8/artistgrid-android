@@ -1297,6 +1297,7 @@ function toggleLike(x) {
   haptic(12);
   toast(L(on ? "likedAdded" : "likedRemoved"));
   refreshLikes();
+  lfmLove(x, on);
 }
 // every heart on screen follows the change
 function refreshLikes() {
@@ -1599,6 +1600,175 @@ function trackMenu(x) {
   document.addEventListener("contextmenu", (e) => { if (e.target.closest(".track")) e.preventDefault(); });
 })();
 
+// ---------- Last.fm ----------
+// Scrobbling as the official clients do it: "now playing" when a track starts, a scrobble once
+// half of it (or 4 minutes) has played, nothing for tracks under 30 s. Scrobbles made offline
+// wait in a queue and go out later in batches. Sign-in uses Last.fm's mobile flow (username and
+// password, sent once over HTTPS): only the session key is kept, never the password. Liking a
+// track can also love it on Last.fm.
+const LASTFM_API = "https://ws.audioscrobbler.com/2.0/";
+// Release builds get these from the LASTFM_API_KEY / LASTFM_API_SECRET repository secrets (see
+// build.yml); without them the key and secret are entered in Settings.
+const LASTFM_BUILD = { key: "__LASTFM_API_KEY__", secret: "__LASTFM_API_SECRET__" };
+const isLfmKey = (s) => /^[0-9a-f]{32}$/i.test(String(s || "").trim());
+const lfmBuildKey = () => isLfmKey(LASTFM_BUILD.key) && isLfmKey(LASTFM_BUILD.secret);
+const lfm = { user: "", sk: "", key: "", secret: "", scrobble: true, nowPlaying: true, love: true, ...(store("lastfm") || {}) };
+const saveLfm = () => store("lastfm", lfm);
+let lfmQueue = store("lastfm_queue") || [];
+function lfmCreds() {
+  if (isLfmKey(lfm.key) && isLfmKey(lfm.secret)) return { key: lfm.key.trim(), secret: lfm.secret.trim() };
+  if (lfmBuildKey()) return { key: LASTFM_BUILD.key, secret: LASTFM_BUILD.secret };
+  return null;
+}
+const lfmOn = () => !!(lfm.sk && lfmCreds());
+
+// MD5 of a string's UTF-8 bytes, as lowercase hex (Last.fm signs its API calls with it).
+function md5(str) {
+  const bytes = new TextEncoder().encode(str);
+  const n = ((bytes.length + 8) >>> 6) + 1, words = new Uint32Array(n * 16);
+  for (let i = 0; i < bytes.length; i++) words[i >> 2] |= bytes[i] << ((i % 4) * 8);
+  words[bytes.length >> 2] |= 0x80 << ((bytes.length % 4) * 8);
+  words[n * 16 - 2] = (bytes.length * 8) >>> 0;
+  words[n * 16 - 1] = Math.floor(bytes.length / 0x20000000);
+  const S = [7, 12, 17, 22, 5, 9, 14, 20, 4, 11, 16, 23, 6, 10, 15, 21];
+  const K = md5.K ||= Array.from({ length: 64 }, (_, i) => Math.floor(Math.abs(Math.sin(i + 1)) * 2 ** 32) >>> 0);
+  let a0 = 0x67452301, b0 = 0xefcdab89, c0 = 0x98badcfe, d0 = 0x10325476;
+  for (let o = 0; o < words.length; o += 16) {
+    let a = a0, b = b0, c = c0, d = d0;
+    for (let i = 0; i < 64; i++) {
+      const r = i >> 4;
+      let f, g;
+      if (r === 0) { f = (b & c) | (~b & d); g = i; }
+      else if (r === 1) { f = (d & b) | (~d & c); g = (5 * i + 1) % 16; }
+      else if (r === 2) { f = b ^ c ^ d; g = (3 * i + 5) % 16; }
+      else { f = c ^ (b | ~d); g = (7 * i) % 16; }
+      const s = S[r * 4 + (i % 4)];
+      const x = (a + f + K[i] + words[o + g]) >>> 0;
+      a = d; d = c; c = b;
+      b = (b + ((x << s) | (x >>> (32 - s)))) >>> 0;
+    }
+    a0 = (a0 + a) >>> 0; b0 = (b0 + b) >>> 0; c0 = (c0 + c) >>> 0; d0 = (d0 + d) >>> 0;
+  }
+  return [a0, b0, c0, d0].map((w) => [0, 8, 16, 24].map((s) => ((w >>> s) & 255).toString(16).padStart(2, "0")).join("")).join("");
+}
+
+// A signed POST to the API. Errors carry Last.fm's code (4 wrong login, 9 session expired…).
+async function lfmCall(method, params, auth = true) {
+  const c = lfmCreds();
+  if (!c) throw Object.assign(new Error("No Last.fm API key"), { code: 10 });
+  const p = { ...params, method, api_key: c.key };
+  if (auth) p.sk = lfm.sk;
+  for (const k of Object.keys(p)) if (p[k] === undefined || p[k] === null || p[k] === "") delete p[k];
+  p.api_sig = md5(Object.keys(p).sort().map((k) => k + p[k]).join("") + c.secret);
+  p.format = "json";
+  const r = await fetch(LASTFM_API, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams(p),
+  });
+  const d = await r.json().catch(() => null);
+  if (d?.error) {
+    if (d.error === 9 && auth) lfmSignOut(true);
+    throw Object.assign(new Error(d.message || "Last.fm error " + d.error), { code: d.error });
+  }
+  if (!r.ok || !d) throw new Error("HTTP " + r.status);
+  return d;
+}
+async function lfmSignIn(user, pass, key, secret) {
+  if (key && secret) { lfm.key = key; lfm.secret = secret; }
+  const d = await lfmCall("auth.getMobileSession", { username: user, password: pass }, false);
+  if (!d?.session?.key) throw new Error("No session");
+  lfm.sk = d.session.key;
+  lfm.user = d.session.name || user;
+  saveLfm();
+  lfmFlush();
+}
+function lfmSignOut(expired = false) {
+  lfm.sk = ""; lfm.user = "";
+  saveLfm();
+  if (expired) toast(L("lfmExpired"), 3500);
+  if (location.hash === "#/settings") { const y = window.scrollY; renderSettings(); window.scrollTo(0, y); }
+}
+
+// Titles as Last.fm knows them: no emoji or tracker markers, no version tags like "[V2]";
+// featured artists stay. The era goes in as the album.
+const lfmClean = (s) => String(s ?? "").replace(/\p{Extended_Pictographic}|[★☆✦✧️]/gu, "").replace(/\s*\[[^\]]*\]/g, "").replace(/\s+/g, " ").trim();
+function lfmMeta(it) {
+  const dur = it === cur() && isFinite(audio.duration) && audio.duration > 0 ? Math.round(audio.duration) : parseDur(it.t.track_length || it.t.length);
+  return {
+    artist: lfmClean(String(it.artist || "").replace(/\s*\(.*?\)/g, "")),
+    track: lfmClean(trackTitle(it.t)),
+    album: lfmClean(it.e?.name),
+    duration: dur || "",
+  };
+}
+function lfmLove(x, on) {
+  if (!lfmOn() || !lfm.love) return;
+  const m = lfmMeta(x);
+  if (m.artist && m.track) lfmCall(on ? "track.love" : "track.unlove", { artist: m.artist, track: m.track }).catch(() => {});
+}
+
+// What is being listened to: seconds actually played (seeking doesn't count), from when.
+const scr = { it: null, played: 0, last: null, start: 0, done: false, np: false };
+function scrobbleBegin(it) { Object.assign(scr, { it, played: 0, last: null, start: 0, done: false, np: false }); }
+function scrobblePlaying() {
+  const it = cur();
+  if (!it || !lfm.sk) return;
+  if (scr.it !== it) scrobbleBegin(it);
+  if (!scr.start) scr.start = Math.floor(Date.now() / 1000);
+  if (scr.np) return;
+  scr.np = true;
+  if (!lfmOn() || !lfm.nowPlaying) return;
+  const m = lfmMeta(it);
+  if (m.artist && m.track) lfmCall("track.updateNowPlaying", m).catch(() => {});
+}
+function scrobbleTick() {
+  const it = cur();
+  if (!lfm.sk || !it || scr.it !== it || audio.paused) return;
+  const t = audio.currentTime || 0;
+  if (scr.last !== null) {
+    const d = t - scr.last;
+    if (d > 0 && d < 3) scr.played += d;
+    // back to the start after a scrobble (repeat, Previous): it's a new listen
+    else if (d < -10 && t < 3 && scr.done) { scrobbleBegin(it); scrobblePlaying(); }
+  }
+  scr.last = t;
+  if (scr.done || !lfmOn() || !lfm.scrobble) return;
+  const m = lfmMeta(it);
+  const dur = +m.duration || 0;
+  if ((dur && dur < 30) || scr.played < (dur ? Math.min(dur / 2, 240) : 240)) return;
+  scr.done = true;
+  if (!m.artist || !m.track) return;
+  lfmQueue.push({ ...m, timestamp: scr.start || Math.floor(Date.now() / 1000 - scr.played) });
+  if (lfmQueue.length > 1000) lfmQueue = lfmQueue.slice(-1000);
+  store("lastfm_queue", lfmQueue);
+  lfmFlush();
+}
+let lfmFlushing = false;
+async function lfmFlush() {
+  if (lfmFlushing || !lfmOn() || !lfmQueue.length || !navigator.onLine) return;
+  lfmFlushing = true;
+  try {
+    while (lfmQueue.length && lfmOn()) {
+      const batch = lfmQueue.slice(0, 50), p = {};
+      batch.forEach((s, i) => { for (const k of ["artist", "track", "album", "timestamp", "duration"]) if (s[k]) p[`${k}[${i}]`] = s[k]; });
+      try { await lfmCall("track.scrobble", p); }
+      catch (e) {
+        // offline, Last.fm busy, session or key trouble: keep them for later; any other error
+        // would fail the same way forever, so those scrobbles are dropped
+        if (!e.code || [8, 9, 10, 11, 16, 26, 29].includes(e.code)) break;
+      }
+      lfmQueue = lfmQueue.slice(batch.length);
+      store("lastfm_queue", lfmQueue);
+    }
+  } finally {
+    lfmFlushing = false;
+    const el = $("#lfm-pending");
+    if (el) el.textContent = lfmQueue.length ? L("lfmPending", { n: lfmQueue.length }) : "";
+  }
+}
+window.addEventListener("online", () => lfmFlush());
+
 // ---------- high-resolution covers ----------
 // Tracker covers are often thumbnails (Google "=s200", Imgur "…m.jpg", Spotify 300 px, Last.fm
 // 300×300) and the Apple Music lookup gives 600 px: soft on a full-screen cover and on the lock
@@ -1843,6 +2013,7 @@ function startCurrent(direct = false, autoplay = true, seek = 0) {
   // the large cover: the same file then serves the full-screen player and the notification
   setImg($("#p-cover"), coverListHi(it), true);
   bar.style.transform = "scaleX(0)";
+  scrobbleBegin(it);
   document.querySelectorAll(".track").forEach((el) => {
     const on = !!el._item && sameTrack(it, itemOf(el));
     el.classList.toggle("playing", on);
@@ -1916,7 +2087,7 @@ function nextIndex(auto) {
   return auto && settings.repeat === "off" ? -1 : 0;
 }
 function goTo(i) {
-  if (i === state.qIndex) { audio.currentTime = 0; audio.play().catch(() => {}); return; }
+  if (i === state.qIndex) { scrobbleBegin(cur()); audio.currentTime = 0; audio.play().catch(() => {}); return; }
   state.history.push(state.qIndex);
   if (state.history.length > 500) state.history.shift();
   state.qIndex = i;
@@ -1986,6 +2157,7 @@ for (const el of [audioFx, audioRaw]) {
     if (el !== audio) return;
     bar.style.transform = `scaleX(${el.duration ? el.currentTime / el.duration : 0})`;
     if (Date.now() - sessionSaved > 10000) saveSession();
+    scrobbleTick();
     if (npIsOpen()) { updateSeek(); updateLyrics(); }
   };
   el.onplay = () => {
@@ -1994,6 +2166,7 @@ for (const el of [audioFx, audioRaw]) {
     document.body.classList.add("is-playing");
     if (npIsOpen() && visualizer && !settings.reduceMotion) visualizer.start();
     syncNative();
+    scrobblePlaying();
   };
   el.onpause = () => {
     if (el !== audio) return;
@@ -2657,6 +2830,31 @@ async function renderSettings() {
     </section>
 
     <section class="group">
+      <h3>Last.fm</h3>
+      <div class="rows">
+        ${lfm.sk ? `
+        <div class="row">
+          <span class="lbl">${esc(L("lfmConnected", { u: lfm.user }))}<small id="lfm-pending">${lfmQueue.length ? esc(L("lfmPending", { n: lfmQueue.length })) : ""}</small></span>
+          <button class="btn ghost" id="lfm-out">${esc(L("lfmDisconnect"))}</button>
+        </div>
+        <label class="row"><span class="lbl">${esc(L("lfmScrobble"))}<small>${esc(L("lfmScrobbleNote"))}</small></span>${sw("s-lfm-scrobble", lfm.scrobble)}</label>
+        <label class="row"><span class="lbl">${esc(L("lfmNowPlaying"))}</span>${sw("s-lfm-np", lfm.nowPlaying)}</label>
+        <label class="row"><span class="lbl">${esc(L("lfmLove"))}</span>${sw("s-lfm-love", lfm.love)}</label>` : `
+        <div class="row col lfm-form">
+          <span class="lbl">${esc(L("lfmIntro"))}<small>${esc(L("lfmPassNote"))}</small></span>
+          <input class="field" id="lfm-user" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="${esc(L("lfmUser"))}" />
+          <input class="field" id="lfm-pass" type="password" autocomplete="current-password" placeholder="${esc(L("lfmPass"))}" />
+          ${lfmBuildKey() ? "" : `
+          <small class="lfm-keynote">${esc(L("lfmKeyNote"))} <a href="https://www.last.fm/api/account/create" target="_blank" rel="noopener">last.fm/api ↗</a></small>
+          <input class="field" id="lfm-key" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="API key" value="${esc(lfm.key)}" />
+          <input class="field" id="lfm-secret" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="API secret" value="${esc(lfm.secret)}" />`}
+          <button class="btn" id="lfm-in">${esc(L("lfmConnect"))}</button>
+          <small class="lfm-status" id="lfm-status" role="status"></small>
+        </div>`}
+      </div>
+    </section>
+
+    <section class="group">
       <h3>${esc(L("storage"))}</h3>
       <div class="rows">
         <div class="row"><span class="lbl" id="s-cache">…</span><button class="btn ghost" id="s-clear">${esc(L("clearCache"))}</button></div>
@@ -2735,6 +2933,37 @@ async function renderSettings() {
     audio.playbackRate = settings.speed;
     $("#s-speed").querySelectorAll(".chip").forEach((c) => c.classList.toggle("on", c === b));
   };
+
+  // Last.fm
+  const keepScroll = () => { const y = window.scrollY; renderSettings(); window.scrollTo(0, y); };
+  if (lfm.sk) {
+    $("#lfm-out").onclick = () => { haptic(); lfmSignOut(); };
+    const lfmBind = (id, key) => { $(id).onchange = (e) => { lfm[key] = e.target.checked; saveLfm(); }; };
+    lfmBind("#s-lfm-scrobble", "scrobble");
+    lfmBind("#s-lfm-np", "nowPlaying");
+    lfmBind("#s-lfm-love", "love");
+    lfmFlush();
+  } else {
+    const btn = $("#lfm-in"), st = $("#lfm-status");
+    const signIn = async () => {
+      const user = $("#lfm-user").value.trim(), pass = $("#lfm-pass").value;
+      const key = $("#lfm-key")?.value.trim() || "", secret = $("#lfm-secret")?.value.trim() || "";
+      if (!user || !pass) { st.textContent = L("lfmMissing"); return; }
+      if ($("#lfm-key") && !(isLfmKey(key) && isLfmKey(secret))) { st.textContent = L("lfmBadKey"); return; }
+      btn.disabled = true; btn.textContent = L("lfmConnecting"); st.textContent = "";
+      try {
+        await lfmSignIn(user, pass, key, secret);
+        haptic(15);
+        toast(L("lfmConnected", { u: lfm.user }));
+        if (location.hash === "#/settings") keepScroll();
+      } catch (e) {
+        st.textContent = e.code === 4 ? L("lfmBadLogin") : e.code === 10 || e.code === 26 ? L("lfmBadKey") : L("lfmError");
+        btn.disabled = false; btn.textContent = L("lfmConnect");
+      }
+    };
+    btn.onclick = signIn;
+    $("#lfm-pass").onkeydown = (e) => { if (e.key === "Enter") signIn(); };
+  }
 
   const showCache = async () => { $("#s-cache").textContent = L("cacheInfo", { n: await idb.count() }); };
   showCache();
@@ -2885,3 +3114,4 @@ window.addEventListener("hashchange", route);
 route();
 setTimeout(autoCheckUpdates, 1500);
 setTimeout(warmSearchIndex, 5000);
+setTimeout(lfmFlush, 4000);
