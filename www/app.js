@@ -25,6 +25,8 @@ const state = {
   queue: [],          // playable tracks for the player
   qIndex: -1,
   update: null,       // { version, url } when a newer release exists
+  priority: [],       // queue items added with "Play next", in the order they were added
+  plView: "",         // id of the playlist on screen, if any
 };
 
 function store(key, val) {
@@ -410,6 +412,15 @@ const ICONS = {
   search: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>',
   filter: '<svg viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></svg>',
   check: '<svg viewBox="0 0 24 24" class="check"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>',
+  plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+  dots: '<svg viewBox="0 0 24 24" class="fill"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>',
+  play: '<svg viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z" fill="currentColor"/></svg>',
+  shuffle: '<svg viewBox="0 0 24 24"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/></svg>',
+  queue: '<svg viewBox="0 0 24 24"><path d="M4 6h11M4 12h11M4 18h7M17 14l4 3-4 3z"/></svg>',
+  person: '<svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>',
+  remove: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></svg>',
+  edit: '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
+  trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>',
   translate: '<svg viewBox="0 0 24 24" class="fill"><path d="M12.87 15.07l-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11.76-2.04zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2l-4.5-12zm-2.62 7l1.62-4.33L19.12 17h-3.24z"/></svg>',
 };
 const searchBox = (id, placeholder, value = "") =>
@@ -458,6 +469,7 @@ async function renderHome(filter = "all") {
       </div>
       ${searchBox("q", L("searchAll"), state.query)}
     </div>
+    ${filter === "fav" ? '<div id="lib"></div>' : ""}
     <h3 class="g-h" id="g-artists-h" hidden>${esc(L("gArtists"))}</h3>
     <div class="grid" id="grid"></div>
     <div id="global"></div>`;
@@ -470,6 +482,16 @@ async function renderHome(filter = "all") {
   };
   $("#gear").onclick = () => (location.hash = "#/settings");
   $("#theme-btn").onclick = toggleTheme;
+  if ($("#lib")) {
+    drawLibrary();
+    $("#lib").onclick = async (e) => {
+      const c = e.target.closest(".pl-card"); if (!c) return;
+      haptic();
+      if (c.dataset.href) { location.hash = c.dataset.href; return; }
+      const name = await askText(L("newPlaylist"), "", L("create"));
+      if (name) location.hash = "#/pl/" + encodeURIComponent(createPlaylist(name).id);
+    };
+  }
   $("#home-title").onclick = titleTapped;
   $("#grid").onclick = (e) => {
     const c = e.target.closest(".card"); if (!c) return;
@@ -492,6 +514,7 @@ function drawGrid() {
     return true;
   });
   $("#count").textContent = L("nArtists", { n: list.length });
+  if ($("#lib")) $("#lib").hidden = !!qn; // the library steps aside while searching
   // while searching, "no artists" isn't the end: the global results below may still have tracks
   const searching = qn.length >= 2;
   $("#g-artists-h").hidden = !searching || !list.length;
@@ -973,6 +996,8 @@ function trackListClick(ev) {
   const item = { ...tr._item, artist: tr._item.artist || state.artistName };
   if (ev.target.closest(".share-track")) { shareTrack(item); return; }
   if (ev.target.closest(".like-track")) { toggleLike(item); return; }
+  if (ev.target.closest(".add-track")) { haptic(); pickPlaylist([item]); return; }
+  if (ev.target.closest(".more-track")) { haptic(); trackMenu(item); return; }
   if (ev.target.closest("a")) return;
   // the info button (or a row that can't play) opens the details; anywhere else plays the track
   if (ev.target.closest(".info") || !playableUrl(item.t)) {
@@ -1123,7 +1148,9 @@ function trackEl(item, showEra) {
       ${links ? `<div class="lnk">${links}</div>` : ""}
       <div class="acts">
         <button class="act like-track">${ICONS.heart}<span>${esc(L("like"))}</span></button>
+        <button class="act add-track">${ICONS.plus}<span>${esc(L("playlistShort"))}</span></button>
         ${links ? `<button class="act share-track">${ICONS.share}<span>${esc(L("share"))}</span></button>` : ""}
+        <button class="act more-track" aria-label="${esc(L("more"))}">${ICONS.dots}</button>
       </div>
     </div>
     <button class="info icon-btn" aria-label="${esc(L("details"))}"><svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg></button>`;
@@ -1226,13 +1253,14 @@ function shareArtist(a) {
   shareText(a.name, [L("shareArtistText", { a: a.name }), link, "", L("shareFrom")].join("\n"));
 }
 
-// ---------- liked tracks ----------
+// ---------- library: liked tracks + playlists ----------
 // Saved tracks keep what's needed to show and play them again (title, credits, links, era name
-// and cover), so they stay available offline and without opening the artist first.
+// and cover), so the library works offline and without opening the artist first.
+const LIKED_ID = "liked";
 const LIKED_ICON = '<svg viewBox="0 0 24 24" class="liked-ic" aria-hidden="true"><path d="M12 20s-7-4.5-9.2-8.7A5.2 5.2 0 0 1 12 6.4a5.2 5.2 0 0 1 9.2 4.9C19 15.5 12 20 12 20z"/></svg>';
 const lib = (() => {
   const d = store("library") || {};
-  return { liked: Array.isArray(d.liked) ? d.liked : [] };
+  return { liked: Array.isArray(d.liked) ? d.liked : [], playlists: Array.isArray(d.playlists) ? d.playlists : [] };
 })();
 const saveLib = () => store("library", lib);
 
@@ -1254,6 +1282,7 @@ const libItem = (x) => ({
   k: trackId(x), artist: x.artist, at: Date.now(), t: slimTrack(x.t),
   e: { name: x.e?.name || "", cover_art: x.e?.cover_art || "", color: x.e?.color || "" },
 });
+const asQueueItem = (x) => ({ t: x.t, e: x.e, artist: x.artist });
 
 let likedKeys = new Set(lib.liked.map((x) => x.k));
 const isLiked = (x) => likedKeys.has(trackId(x));
@@ -1273,7 +1302,302 @@ function toggleLike(x) {
 function refreshLikes() {
   $("#np-fav").classList.toggle("on", !!cur() && isLiked(cur()));
   document.querySelectorAll(".track").forEach((el) => el._item && el.classList.toggle("liked", isLiked(itemOf(el))));
+  drawLibrary();
+  if (state.plView === LIKED_ID) state.plDraw?.();
 }
+
+const getPlaylist = (id) => (id === LIKED_ID ? { id, name: L("likedSongs"), items: lib.liked, liked: true } : lib.playlists.find((p) => p.id === id));
+function createPlaylist(name) {
+  const p = { id: "p" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name, items: [], created: Date.now(), updated: Date.now() };
+  lib.playlists.unshift(p);
+  saveLib();
+  return p;
+}
+function addToPlaylist(p, xs) {
+  const have = new Set(p.items.map((y) => y.k));
+  const add = [];
+  for (const x of xs) {
+    const k = trackId(x);
+    if (!k || !x.artist || have.has(k)) continue;
+    have.add(k);
+    add.push(libItem(x));
+  }
+  if (!add.length) return toast(L("alreadyIn", { p: p.name }));
+  p.items.push(...add);
+  p.updated = Date.now();
+  saveLib();
+  toast(L("addedTo", { p: p.name }));
+  drawLibrary();
+  if (state.plView === p.id) state.plDraw?.();
+}
+function removeFromPlaylist(p, x) {
+  const k = trackId(x);
+  p.items = p.items.filter((y) => y.k !== k);
+  p.updated = Date.now();
+  saveLib();
+  toast(L("removedFrom", { p: p.name }));
+  if (state.plView === p.id) state.plDraw?.();
+}
+async function renamePlaylist(p) {
+  const name = await askText(L("rename"), p.name, L("save"));
+  if (!name || name === p.name) return;
+  p.name = name;
+  p.updated = Date.now();
+  saveLib();
+  if (state.plView === p.id) renderPlaylist(p.id);
+}
+async function deletePlaylist(p) {
+  if (!(await askConfirm(L("plDeleteQ", { p: p.name }), L("delete")))) return;
+  lib.playlists = lib.playlists.filter((y) => y !== p);
+  saveLib();
+  toast(L("plDeleted"));
+  if (state.plView === p.id) location.replace("#/fav");
+}
+// "Play next": right after the current track and any track already picked this way
+function playNext(x) {
+  if (!cur()) return;
+  let pos = state.qIndex + 1;
+  while (pos < state.queue.length && state.priority.includes(state.queue[pos])) pos++;
+  const item = asQueueItem(x);
+  state.queue.splice(pos, 0, item);
+  state.history = state.history.map((i) => (i >= pos ? i + 1 : i));
+  state.priority.push(item);
+  toast(L("queuedNext"));
+  if (npIsOpen()) renderQueue();
+}
+
+// Playlist cover: a heart for Liked songs, a 2×2 mosaic of its first four albums, one album
+// cover, or the playlist's initial.
+function plCoverHtml(p, cls = "") {
+  if (p.liked) return `<div class="thumb pl-thumb liked ${cls}">${ICONS.heart}</div>`;
+  const eras = [], seen = new Set();
+  for (const x of p.items) {
+    const k = nameKey(x.artist) + "|" + nameKey(x.e.name);
+    if (seen.has(k)) continue;
+    seen.add(k);
+    if (!x.e.cover_art) fillEraCovers(x.artist, [x.e]);
+    eras.push(x);
+    if (eras.length === 4) break;
+  }
+  if (eras.length === 4) {
+    return `<div class="thumb pl-thumb ${cls}"><div class="mosaic">${eras.map((x) =>
+      `<div class="thumb cell" style="${phStyle(x.e.name, x.e.color)}">${imgTag(eraImgs(x.e, x.artist))}</div>`).join("")}</div></div>`;
+  }
+  const x = eras[0];
+  return x
+    ? `<div class="thumb pl-thumb ${cls}" style="${phStyle(x.e.name, x.e.color)}">${initial(x.e.name)}${imgTag(eraImgs(x.e, x.artist))}</div>`
+    : `<div class="thumb pl-thumb ${cls}" style="${phStyle(p.name)}">${initial(p.name)}</div>`;
+}
+
+// Favorites tab: Liked songs and the playlists above the favourite artists.
+function drawLibrary() {
+  const el = $("#lib");
+  if (!el) return;
+  const cards = [getPlaylist(LIKED_ID), ...lib.playlists];
+  el.innerHTML = `
+    <h3 class="g-h">${esc(L("library"))}</h3>
+    <div class="g-eras lib-row">
+      ${cards.map((p) => `
+        <button class="g-era pl-card" data-href="#/pl/${esc(encodeURIComponent(p.id))}">
+          ${plCoverHtml(p)}<b>${esc(p.name)}</b><span>${esc(L("nTracks", { n: p.items.length }))}</span>
+        </button>`).join("")}
+      <button class="g-era pl-card">
+        <div class="thumb pl-thumb new">${ICONS.plus}</div><b>${esc(L("newPlaylist"))}</b><span>&nbsp;</span>
+      </button>
+    </div>
+    <h3 class="g-h">${esc(L("favArtists"))}</h3>`;
+}
+
+function renderPlaylist(id) {
+  setChrome({ sub: true, tab: "fav" });
+  const p = getPlaylist(id);
+  if (!p) {
+    return errorView(L("plNotFound"), () => (location.hash = "#/fav"), `<div class="head"><div class="head-row"><h1>${esc(L("library"))}</h1></div></div>`);
+  }
+  state.plView = id;
+  const ui = { q: "" };
+  view.innerHTML = `
+    <div class="head pl-head">
+      <div class="head-row">
+        ${plCoverHtml(p, "big")}
+        <div class="titles">
+          <h1>${esc(p.name)}</h1>
+          <div class="sub" id="pl-sub"></div>
+        </div>
+        ${p.liked ? "" : `<button id="pl-more" class="icon-btn round" aria-label="${esc(L("more"))}">${ICONS.dots}</button>`}
+      </div>
+      <div class="pl-actions">
+        <button class="btn" id="pl-play">${ICONS.play}<span>${esc(L("playAll"))}</span></button>
+        <button class="btn ghost" id="pl-shuffle">${ICONS.shuffle}<span>${esc(L("shuffleAll"))}</span></button>
+      </div>
+      ${p.items.length > 10 ? searchBox("pq", L("search")) : ""}
+    </div>
+    <div id="list"></div>`;
+  const list = $("#list");
+  const items = () => getPlaylist(id)?.items || [];
+  const draw = (state.plDraw = () => {
+    if (state.plView !== id || !document.body.contains(list)) return;
+    const all = items();
+    const n = all.filter((x) => playableUrl(x.t)).length;
+    $("#pl-sub").textContent = [L("nTracks", { n: all.length }), n !== all.length && L("nPlayable", { n })].filter(Boolean).join(" · ");
+    $("#pl-play").disabled = $("#pl-shuffle").disabled = !n;
+    if (!all.length) {
+      list.innerHTML = `<div class="state">${esc(L(p.liked ? "likedEmpty" : "plEmpty"))}</div>`;
+      return;
+    }
+    const shown = ui.q ? all.filter((x) => norm(`${trackTitle(x.t)} ${x.artist} ${x.e.name}`).includes(ui.q)) : all;
+    for (const x of shown) if (!x.e.cover_art) fillEraCovers(x.artist, [x.e]);
+    list.innerHTML = shown.length ? `<div class="era open"><div class="era-body" data-ready="1"></div></div>` : `<div class="state">${esc(L("noResults"))}</div>`;
+    if (shown.length) appendTracks(list.querySelector(".era-body"), shown.map(asQueueItem), true);
+  });
+  const start = (shuffle) => {
+    const queue = items().filter((x) => playableUrl(x.t)).map(asQueueItem);
+    if (!queue.length) return;
+    haptic();
+    if (shuffle && !settings.shuffle) { settings.shuffle = true; saveSettings(); toast(L("shuffleOn")); }
+    state.queue = queue;
+    state.history = [];
+    state.priority = [];
+    state.qIndex = shuffle ? Math.floor(Math.random() * queue.length) : 0;
+    startCurrent();
+  };
+  $("#pl-play").onclick = () => start(false);
+  $("#pl-shuffle").onclick = () => start(true);
+  if ($("#pq")) $("#pq").oninput = (ev) => { ui.q = norm(ev.target.value.trim()); draw(); };
+  if ($("#pl-more")) $("#pl-more").onclick = () => {
+    haptic();
+    menuSheet(`<h3 class="sheet-title">${esc(p.name)}</h3>`, [
+      { icon: ICONS.edit, label: L("rename"), run: () => renamePlaylist(p) },
+      { icon: ICONS.trash, label: L("delete"), cls: "danger", run: () => deletePlaylist(p) },
+    ]);
+  };
+  list.onclick = trackListClick;
+  draw();
+  enter(list);
+}
+
+// ---------- bottom sheets: track actions, playlist picker, small dialogs ----------
+// One sheet at a time. It adds a history entry, so Back closes it like the full-screen player.
+let sheetEl = null;
+function openSheet(html, onClose) {
+  dropSheet();
+  const wrap = document.createElement("div");
+  wrap.id = "sheet";
+  wrap.innerHTML = `<div class="sheet glass" role="dialog" aria-modal="true"><div class="sheet-grab"></div>${html}</div>`;
+  wrap._onClose = onClose;
+  wrap.addEventListener("click", (e) => { if (e.target === wrap) closeSheet(); });
+  document.body.appendChild(wrap);
+  sheetEl = wrap;
+  history.pushState({ ...(history.state || {}), sheet: 1 }, "", location.href);
+  return wrap.firstElementChild;
+}
+function dropSheet() {
+  if (!sheetEl) return;
+  const el = sheetEl;
+  sheetEl = null;
+  el.classList.add("out");
+  setTimeout(() => el.remove(), 220);
+  el._onClose?.();
+}
+// Resolves once the sheet is gone and history is back where it was.
+function closeSheet() {
+  return new Promise((resolve) => {
+    if (!sheetEl) return resolve();
+    dropSheet();
+    if (history.state?.sheet) {
+      window.addEventListener("popstate", () => resolve(), { once: true });
+      history.back();
+    } else resolve();
+  });
+}
+window.addEventListener("popstate", () => { if (sheetEl && !history.state?.sheet) dropSheet(); });
+
+function menuSheet(head, items) {
+  const s = openSheet(`${head}<div class="sheet-list">${items.map((x, i) => `
+    <button class="sheet-item ${x.cls || ""}" data-i="${i}">${x.thumb || x.icon || ""}
+      <span class="t">${esc(x.label)}${x.sub ? `<small>${esc(x.sub)}</small>` : ""}</span>
+    </button>`).join("")}</div>`);
+  s.querySelector(".sheet-list").onclick = (e) => {
+    const b = e.target.closest(".sheet-item"); if (!b) return;
+    haptic();
+    closeSheet().then(() => items[b.dataset.i].run());
+  };
+}
+function askText(title, value, okLabel) {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (v) => { if (done) return; done = true; closeSheet().then(() => resolve(v)); };
+    const s = openSheet(`
+      <h3 class="sheet-title">${esc(title)}</h3>
+      <input class="field" maxlength="80" autocomplete="off" placeholder="${esc(L("plName"))}" value="${esc(value)}" />
+      <div class="sheet-btns"><button class="btn ghost" data-a="no">${esc(L("cancel"))}</button><button class="btn" data-a="ok">${esc(okLabel)}</button></div>`,
+      () => finish(null));
+    const input = s.querySelector("input");
+    const ok = () => { const v = input.value.trim(); if (v) finish(v); else input.focus(); };
+    s.querySelector('[data-a="ok"]').onclick = ok;
+    s.querySelector('[data-a="no"]').onclick = () => finish(null);
+    input.onkeydown = (e) => { if (e.key === "Enter") ok(); };
+    setTimeout(() => { input.focus(); input.select(); }, 200);
+  });
+}
+function askConfirm(message, okLabel) {
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (v) => { if (done) return; done = true; closeSheet().then(() => resolve(v)); };
+    const s = openSheet(`
+      <p class="sheet-msg">${esc(message)}</p>
+      <div class="sheet-btns"><button class="btn ghost" data-a="no">${esc(L("cancel"))}</button><button class="btn danger" data-a="ok">${esc(okLabel)}</button></div>`,
+      () => finish(false));
+    s.querySelector('[data-a="ok"]').onclick = () => finish(true);
+    s.querySelector('[data-a="no"]').onclick = () => finish(false);
+  });
+}
+function pickPlaylist(xs) {
+  menuSheet(`<h3 class="sheet-title">${esc(L("addToPlaylist"))}</h3>`, [
+    { icon: `<span class="sheet-new">${ICONS.plus}</span>`, label: L("newPlaylist"), run: async () => {
+      const name = await askText(L("newPlaylist"), "", L("create"));
+      if (name) addToPlaylist(createPlaylist(name), xs);
+    } },
+    ...lib.playlists.map((p) => ({ thumb: plCoverHtml(p), label: p.name, sub: L("nTracks", { n: p.items.length }), run: () => addToPlaylist(p, xs) })),
+  ]);
+}
+function trackMenu(x) {
+  const liked = isLiked(x);
+  const pl = state.plView && state.plView !== LIKED_ID ? getPlaylist(state.plView) : null;
+  const items = [
+    { icon: ICONS.heart, cls: liked ? "on" : "", label: L(liked ? "unlike" : "like"), run: () => toggleLike(x) },
+    { icon: ICONS.plus, label: L("addToPlaylist"), run: () => pickPlaylist([x]) },
+  ];
+  if (pl && pl.items.some((y) => y.k === trackId(x))) items.push({ icon: ICONS.remove, label: L("removeFromPl"), run: () => removeFromPlaylist(pl, x) });
+  if (playableUrl(x.t) && cur() && !sameTrack(cur(), x)) items.push({ icon: ICONS.queue, label: L("playNext"), run: () => playNext(x) });
+  if (state.artistName !== x.artist) items.push({ icon: ICONS.person, label: L("openArtist"), run: () => openArtistPage(x.artist) });
+  if (x.t.links?.length) items.push({ icon: ICONS.share, label: L("share"), run: () => shareTrack(x) });
+  menuSheet(`
+    <div class="sheet-head">
+      <div class="thumb" style="${phStyle(x.e.name, x.e.color)}">${initial(x.e.name)}${imgTag(coverList(x))}</div>
+      <div class="t"><b>${esc(trackTitle(x.t))}</b><span>${esc(x.artist)} · ${esc(x.e.name)}</span></div>
+    </div>`, items);
+}
+
+// Long-press a track row for its menu (the row's own tap still plays it).
+(() => {
+  let timer = 0, x0 = 0, y0 = 0, fired = false;
+  const cancel = () => { clearTimeout(timer); timer = 0; };
+  document.addEventListener("pointerdown", (e) => {
+    fired = false;
+    const tr = e.target.closest(".track");
+    if (!tr || !tr._item || e.target.closest("a, .acts, .info, .tr-btn")) return;
+    x0 = e.clientX; y0 = e.clientY;
+    cancel();
+    timer = setTimeout(() => { timer = 0; fired = true; haptic(20); trackMenu(itemOf(tr)); }, 480);
+  });
+  document.addEventListener("pointermove", (e) => { if (timer && Math.hypot(e.clientX - x0, e.clientY - y0) > 10) cancel(); });
+  document.addEventListener("pointerup", cancel);
+  document.addEventListener("pointercancel", cancel);
+  // the tap that ends a long press doesn't also play the track
+  document.addEventListener("click", (e) => { if (fired) { fired = false; e.stopPropagation(); e.preventDefault(); } }, true);
+  document.addEventListener("contextmenu", (e) => { if (e.target.closest(".track")) e.preventDefault(); });
+})();
 
 // ---------- high-resolution covers ----------
 // Tracker covers are often thumbnails (Google "=s200", Imgur "…m.jpg", Spotify 300 px, Last.fm
@@ -1489,6 +1813,7 @@ function playItem(item, container) {
   const items = (container?._items || [item]).filter((x) => playableUrl(x.t)).map((x) => ({ ...x, artist: x.artist || state.artistName }));
   state.queue = items;
   state.history = [];
+  state.priority = [];
   state.qIndex = Math.max(0, items.findIndex((x) => x.t === item.t));
   startCurrent();
 }
@@ -1562,6 +1887,7 @@ function restoreSession() {
   if (!s?.queue?.length || !playableUrl(s.queue[0].t)) return;
   for (const it of s.queue) fillEraCovers(it.artist, [it.e]);
   state.queue = s.queue;
+  state.priority = [];
   state.qIndex = 0;
   startCurrent(false, false, s.position || 0);
 }
@@ -1571,6 +1897,11 @@ function nextIndex(auto) {
   const n = state.queue.length;
   if (!n) return -1;
   if (auto && settings.repeat === "one") return state.qIndex;
+  // "Play next" picks come first, in the order they were added, also with shuffle on
+  while (state.priority.length) {
+    const i = state.queue.indexOf(state.priority.shift());
+    if (i >= 0 && i !== state.qIndex) return i;
+  }
   if (settings.shuffle && n > 1) {
     const played = new Set([...state.history, state.qIndex]);
     let pool = [...Array(n).keys()].filter((i) => !played.has(i));
@@ -2149,6 +2480,7 @@ $("#np-fav").onclick = () => {
   toggleLike(it);
   btn.classList.remove("pop"); void btn.offsetWidth; btn.classList.add("pop");
 };
+$("#np-add").onclick = () => { const it = cur(); if (it) { haptic(); pickPlaylist([it]); } };
 function openArtistPage(name) {
   if (!name) return;
   const target = "#/a/" + encodeURIComponent(name);
@@ -2534,9 +2866,11 @@ function route() {
   document.body.classList.remove("scrolled");
   view.classList.remove("searching");
   state.artistName = "";
+  state.plView = "";
   // lets the layout adapt per page (e.g. narrower settings on tablets)
-  view.dataset.page = parts[0] === "a" && parts[1] ? "artist" : parts[0] === "settings" ? "settings" : "home";
+  view.dataset.page = parts[0] === "a" && parts[1] ? "artist" : parts[0] === "pl" && parts[1] ? "playlist" : parts[0] === "settings" ? "settings" : "home";
   if (parts[0] === "a" && parts[1]) renderArtist(parts[1], parts[2], parts[3]);
+  else if (parts[0] === "pl" && parts[1]) renderPlaylist(parts[1]);
   else if (parts[0] === "settings") renderSettings();
   else renderHome(FILTER_ROUTES[parts[0]] ? parts[0] : "all");
 }
