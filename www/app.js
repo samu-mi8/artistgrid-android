@@ -217,9 +217,12 @@ function imgTag(urls, lazy = true) {
   const first = list[0].startsWith("lookup:") ? EMPTY_SRC : list.shift();
   return `<img ${lazy ? 'loading="lazy"' : ""} decoding="async" referrerpolicy="no-referrer" crossorigin="anonymous" alt="" src="${esc(first)}" data-next="${esc(list.map(encodeURIComponent).join(" "))}" />`;
 }
-function setImg(img, urls) {
+// hi: the image is a large one (player, notification), so covers found online are asked for in
+// high resolution too
+function setImg(img, urls, hi = false) {
   const list = candidates(urls);
   img._gen = (img._gen || 0) + 1; // invalidates cover lookups still running for the previous image
+  img.dataset.hi = hi ? "1" : "";
   img.classList.remove("loaded", "failed");
   img.crossOrigin = "anonymous";
   img.dataset.next = list.slice(1).map(encodeURIComponent).join(" ");
@@ -238,9 +241,11 @@ function advanceImg(img) {
   lookupCover(kind, decodeURIComponent(artist), decodeURIComponent(title)).then((url) => {
     if (img._gen !== gen) return; // the element shows another track by now (player covers are reused)
     if (!url) return advanceImg(img);
-    img.dataset.next = [...(NATIVE ? [url] : []).map(encodeURIComponent), ...rest].join(" ");
+    const big = img.dataset.hi === "1" && hiResCover(url);
+    const list = candidates(big ? [big, url] : [url]);
+    img.dataset.next = [...list.slice(1).map(encodeURIComponent), ...rest].join(" ");
     img.crossOrigin = "anonymous";
-    img.src = NATIVE ? cachedImg(url) : url;
+    img.src = list[0];
   });
 }
 document.addEventListener("error", (e) => {
@@ -1215,6 +1220,27 @@ function shareArtist(a) {
   shareText(a.name, [L("shareArtistText", { a: a.name }), link, "", L("shareFrom")].join("\n"));
 }
 
+// ---------- high-resolution covers ----------
+// Tracker covers are often thumbnails (Google "=s200", Imgur "…m.jpg", Spotify 300 px, Last.fm
+// 300×300) and the Apple Music lookup gives 600 px: soft on a full-screen cover and on the lock
+// screen. The current track asks for the large version of the same image first; when that
+// doesn't exist the chain falls back to the original URL.
+function hiResCover(u) {
+  u = String(u || "");
+  if (!/^https?:\/\//i.test(u)) return null;
+  let h = u;
+  if (/\.mzstatic\.com\//i.test(u)) h = u.replace(/\/\d+x\d+(\w*)\.(jpe?g|png|webp)$/i, "/1200x1200$1.$2");
+  else if (/\.dzcdn\.net\/images\//i.test(u)) h = u.replace(/\/\d+x\d+-/, "/1000x1000-");
+  else if (/\.(googleusercontent|ggpht)\.com\//i.test(u) && !u.includes("?")) h = /=[\w-]+$/.test(u) ? u.replace(/=[\w-]+$/, "=s1200") : u + "=s1200";
+  else if (/^https?:\/\/i\.imgur\.com\//i.test(u)) h = u.replace(/\/([A-Za-z0-9]{7}|[A-Za-z0-9]{5})[sbtmlh](\.\w+)(\?.*)?$/, "/$1$2");
+  else if (/\/\/i\.scdn\.co\/image\//i.test(u)) h = u.replace(/ab67616d0000(1e02|4851)/, "ab67616d0000b273");
+  else if (/lastfm\.freetls\.fastly\.net\/i\/u\//i.test(u)) h = u.replace(/\/i\/u\/[^/]+\/(?=[0-9a-f]{32})/i, "/i/u/770x0/");
+  else if (/pbs\.twimg\.com\/media\//i.test(u)) h = u.replace(/([?&]name=)\w+/, "$1large").replace(/:(small|thumb|medium)$/, ":large");
+  return h !== u ? h : null;
+}
+// the current track's cover: each source in its large version first, then as it is
+const coverListHi = (it) => coverList(it).flatMap((u) => { const h = hiResCover(u); return h ? [h, u] : [u]; });
+
 // ---------- native bridge (Android only) ----------
 // ArtistGridNative (NativePlugin.java): background playback service + media notification,
 // system audio output switcher, current output, system bar colours.
@@ -1434,7 +1460,8 @@ function startCurrent(direct = false, autoplay = true, seek = 0) {
   $("#p-sub").textContent = `${it.artist} · ${e.name}`;
   $("#p-thumb").setAttribute("style", phStyle(e.name, e.color));
   $("#p-thumb").dataset.initial = (String(e.name).trim()[0] || "♪").toUpperCase();
-  setImg($("#p-cover"), coverList(it));
+  // the large cover: the same file then serves the full-screen player and the notification
+  setImg($("#p-cover"), coverListHi(it), true);
   bar.style.transform = "scaleX(0)";
   document.querySelectorAll(".track").forEach((el) => {
     const on = el._item?.t === t;
@@ -1442,8 +1469,8 @@ function startCurrent(direct = false, autoplay = true, seek = 0) {
     el.querySelector(".play")?.classList.toggle("on", on);
   });
   if ("mediaSession" in navigator) {
-    const art = e.cover_art;
-    navigator.mediaSession.metadata = new MediaMetadata({ title, artist: it.artist, album: e.name, artwork: art ? [{ src: art, sizes: "512x512" }] : [] });
+    const art = e.cover_art && (hiResCover(e.cover_art) || e.cover_art);
+    navigator.mediaSession.metadata = new MediaMetadata({ title, artist: it.artist, album: e.name, artwork: art ? [{ src: art }] : [] });
   }
   if (npIsOpen()) renderNowPlaying();
   if (autoplay) syncNative();
@@ -1453,7 +1480,7 @@ function startCurrent(direct = false, autoplay = true, seek = 0) {
 // warm up the covers of the next tracks so they show instantly
 function prefetchCovers() {
   for (const it of state.queue.slice(state.qIndex + 1, state.qIndex + 4)) {
-    const first = candidates(eraImgs(it.e, it.artist))[0];
+    const first = candidates(coverListHi(it))[0];
     if (first && !first.startsWith("lookup:")) {
       const img = new Image();
       img.crossOrigin = "anonymous";
@@ -1687,8 +1714,8 @@ function renderNowPlaying() {
   $("#np-thumb").setAttribute("style", phStyle(it.e.name, it.e.color));
   $("#np-thumb").dataset.initial = (String(it.e.name).trim()[0] || "♪").toUpperCase();
   if (tintFor !== it) { tintFor = it; setTint(eraTint(it.e)); }
-  setImg($("#np-cover"), coverList(it));
-  setImg($("#np-bg-img"), coverList(it));
+  setImg($("#np-cover"), coverListHi(it), true);
+  setImg($("#np-bg-img"), coverListHi(it), true);
   $("#np-fav").classList.toggle("on", favs.has(it.artist));
   $("#np-play-icon").setAttribute("d", audio.paused ? PLAY_D : PAUSE_D);
   $("#np-shuffle").classList.toggle("on", settings.shuffle);
