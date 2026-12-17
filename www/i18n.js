@@ -54,6 +54,7 @@ const I18N = {
     lfmPending: ["{n} scrobble waiting to be sent", "{n} scrobbles waiting to be sent"], lfmExpired: "Last.fm session expired: connect again in Settings",
     dockTitle: "Bottom bar", dockNote: "Choose which sections appear, in what order, and which one opens at launch.", startTab: "Opens at launch", moveUp: "Move up", moveDown: "Move down", showTab: "Show {t}", dockMinOne: "At least one section must stay visible",
     plCover: "Cover", plCoverChange: "Change cover", plCoverPick: "Choose a picture", plCoverAuto: "Automatic cover", plCoverSet: "Cover updated", plCoverError: "Couldn't use this picture",
+    showEmoji: "Emoji in track titles", showEmojiNote: "Trackers mark tracks with emoji (⭐, 🗑️…). Turn this off to hide them.", lfmStripEmoji: "Remove emoji from scrobbles", lfmStripEmojiNote: "Titles reach Last.fm without the trackers' emoji and markers.",
   },
   it: {
     eggCountdown: "Ancora {n}…", eggCorner: "Angolo! ×{n} 🎉",
@@ -107,6 +108,7 @@ const I18N = {
     lfmExpired: "Sessione Last.fm scaduta: ricollegati dalle Impostazioni",
     dockTitle: "Barra in basso", dockNote: "Scegli quali sezioni mostrare, in che ordine e quale si apre all'avvio.", startTab: "All'avvio apri", moveUp: "Sposta su", moveDown: "Sposta giù", showTab: "Mostra {t}", dockMinOne: "Almeno una sezione deve restare visibile",
     plCover: "Copertina", plCoverChange: "Cambia copertina", plCoverPick: "Scegli un'immagine", plCoverAuto: "Copertina automatica", plCoverSet: "Copertina aggiornata", plCoverError: "Impossibile usare questa immagine",
+    showEmoji: "Emoji nei titoli dei brani", showEmojiNote: "I tracker segnano i brani con delle emoji (⭐, 🗑️…). Disattiva per nasconderle.", lfmStripEmoji: "Togli le emoji dagli scrobble", lfmStripEmojiNote: "I titoli arrivano su Last.fm senza le emoji e i simboli dei tracker.",
   },
   es: {
     eggCountdown: "{n} más…", eggCorner: "¡Esquina! ×{n} 🎉",
@@ -161,6 +163,7 @@ const I18N = {
     lfmExpired: "Sesión de Last.fm caducada: vuelve a conectar en Ajustes",
     dockTitle: "Barra inferior", dockNote: "Elige qué secciones aparecen, en qué orden y cuál se abre al iniciar.", startTab: "Al iniciar, abrir", moveUp: "Subir", moveDown: "Bajar", showTab: "Mostrar {t}", dockMinOne: "Al menos una sección debe quedar visible",
     plCover: "Portada", plCoverChange: "Cambiar portada", plCoverPick: "Elegir una imagen", plCoverAuto: "Portada automática", plCoverSet: "Portada actualizada", plCoverError: "No se pudo usar esta imagen",
+    showEmoji: "Emojis en los títulos", showEmojiNote: "Los trackers marcan las canciones con emojis (⭐, 🗑️…). Desactívalo para ocultarlos.", lfmStripEmoji: "Quitar los emojis de los scrobbles", lfmStripEmojiNote: "Los títulos llegan a Last.fm sin los emojis ni las marcas de los trackers.",
   },
   fr: {
     eggCountdown: "Encore {n}…", eggCorner: "Coin ! ×{n} 🎉",
@@ -214,6 +217,7 @@ const I18N = {
     lfmExpired: "Session Last.fm expirée : reconnectez-vous dans les Réglages",
     dockTitle: "Barre du bas", dockNote: "Choisissez les sections affichées, leur ordre et celle qui s'ouvre au démarrage.", startTab: "Au démarrage, ouvrir", moveUp: "Monter", moveDown: "Descendre", showTab: "Afficher {t}", dockMinOne: "Au moins une section doit rester visible",
     plCover: "Pochette", plCoverChange: "Changer la pochette", plCoverPick: "Choisir une image", plCoverAuto: "Pochette automatique", plCoverSet: "Pochette mise à jour", plCoverError: "Impossible d'utiliser cette image",
+    showEmoji: "Emoji dans les titres", showEmojiNote: "Les trackers marquent les titres avec des emoji (⭐, 🗑️…). Désactivez pour les masquer.", lfmStripEmoji: "Retirer les emoji des scrobbles", lfmStripEmojiNote: "Les titres arrivent sur Last.fm sans les emoji ni les marques des trackers.",
   },
   de: {
     eggCountdown: "Noch {n}…", eggCorner: "Ecke! ×{n} 🎉",
@@ -269,6 +273,7 @@ const I18N = {
     lfmExpired: "Last.fm-Sitzung abgelaufen: in den Einstellungen neu verbinden",
     dockTitle: "Untere Leiste", dockNote: "Wähle, welche Bereiche erscheinen, in welcher Reihenfolge und welcher beim Start öffnet.", startTab: "Beim Start öffnen", moveUp: "Nach oben", moveDown: "Nach unten", showTab: "{t} anzeigen", dockMinOne: "Mindestens ein Bereich muss sichtbar bleiben",
     plCover: "Cover", plCoverChange: "Cover ändern", plCoverPick: "Bild auswählen", plCoverAuto: "Automatisches Cover", plCoverSet: "Cover aktualisiert", plCoverError: "Dieses Bild kann nicht verwendet werden",
+    showEmoji: "Emojis in Songtiteln", showEmojiNote: "Tracker markieren Songs mit Emojis (⭐, 🗑️…). Ausschalten, um sie auszublenden.", lfmStripEmoji: "Emojis aus Scrobbles entfernen", lfmStripEmojiNote: "Titel kommen ohne die Emojis und Markierungen der Tracker bei Last.fm an.",
   },
   pt: {
     eggCountdown: "Mais {n}…", eggCorner: "Canto! ×{n} 🎉",
@@ -323,5 +328,6 @@ const I18N = {
     lfmExpired: "Sessão do Last.fm expirada: conecte de novo nas Configurações",
     dockTitle: "Barra inferior", dockNote: "Escolha quais seções aparecem, em que ordem e qual abre ao iniciar.", startTab: "Ao iniciar, abrir", moveUp: "Mover para cima", moveDown: "Mover para baixo", showTab: "Mostrar {t}", dockMinOne: "Pelo menos uma seção precisa ficar visível",
     plCover: "Capa", plCoverChange: "Mudar capa", plCoverPick: "Escolher uma imagem", plCoverAuto: "Capa automática", plCoverSet: "Capa atualizada", plCoverError: "Não foi possível usar esta imagem",
+    showEmoji: "Emojis nos títulos", showEmojiNote: "Os trackers marcam as músicas com emojis (⭐, 🗑️…). Desative para escondê-los.", lfmStripEmoji: "Tirar os emojis dos scrobbles", lfmStripEmojiNote: "Os títulos chegam ao Last.fm sem os emojis e marcas dos trackers.",
   },
 };
