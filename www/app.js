@@ -155,6 +155,7 @@ const idb = (() => {
     get: (k) => tx("readonly", (s) => s.get(k)).catch(() => null),
     set: (k, v) => tx("readwrite", (s) => s.put(v, k)).catch(() => {}),
     // trackers only ("t:…" keys), not cached translations
+    del: (k) => tx("readwrite", (s) => s.delete(k)).catch(() => {}),
     count: () => tx("readonly", (s) => s.getAllKeys()).then((k) => (k || []).filter((x) => String(x).startsWith("t:")).length).catch(() => 0),
     clear: () => tx("readwrite", (s) => s.clear()).catch(() => {}),
     // keys / values whose key starts with a prefix ("t:", "ix:", …)
@@ -447,6 +448,8 @@ const ICONS = {
   remove: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></svg>',
   edit: '<svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
   trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>',
+  image: '<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="9" r="2"/><path d="M21 15l-5-5L5 21"/></svg>',
+  reset: '<svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 2.6-6.4L3 8"/><path d="M3 3v5h5"/></svg>',
   translate: '<svg viewBox="0 0 24 24" class="fill"><path d="M12.87 15.07l-2.54-2.51.03-.03A17.5 17.5 0 0 0 14.07 6H17V4h-7V2H8v2H1v2h11.17C11.5 7.92 10.44 9.75 9 11.35 8.07 10.32 7.3 9.19 6.69 8h-2c.73 1.63 1.73 3.17 2.98 4.56l-5.09 5.02L4 19l5-5 3.11 3.11.76-2.04zM18.5 10h-2L12 22h2l1.12-3h4.75L21 22h2l-4.5-12zm-2.62 7l1.62-4.33L19.12 17h-3.24z"/></svg>',
 };
 const searchBox = (id, placeholder, value = "") =>
@@ -1377,6 +1380,7 @@ async function deletePlaylist(p) {
   if (!(await askConfirm(L("plDeleteQ", { p: p.name }), L("delete")))) return;
   lib.playlists = lib.playlists.filter((y) => y !== p);
   saveLib();
+  dropPlaylistImage(p.id);
   toast(L("plDeleted"));
   if (state.plView === p.id) location.replace("#/fav");
 }
@@ -1393,10 +1397,92 @@ function playNext(x) {
   if (npIsOpen()) renderQueue();
 }
 
-// Playlist cover: a heart for Liked songs, a 2×2 mosaic of its first four albums, one album
-// cover, or the playlist's initial.
+// Playlist cover: a heart for Liked songs; a picture of your own or an album cover picked for
+// it; otherwise a 2×2 mosaic of its first four albums, one album cover, or the playlist's initial.
+// Pictures of your own are cropped square, kept in IndexedDB ("plc:<id>") and shown through
+// object URLs, so localStorage only holds the library itself.
+const plImages = new Map(); // playlist id → object URL of its picture
+async function loadPlaylistImages() {
+  for (const k of await idb.keys("plc:")) {
+    const blob = await idb.get(k);
+    if (blob instanceof Blob) plImages.set(k.slice(4), URL.createObjectURL(blob));
+  }
+  if (plImages.size) playlistCoverChanged();
+}
+function dropPlaylistImage(id) {
+  if (plImages.has(id)) URL.revokeObjectURL(plImages.get(id));
+  plImages.delete(id);
+  idb.del("plc:" + id);
+}
+// a square JPEG of the picture's centre, at most `size` px
+async function squareJpeg(file, size) {
+  const bmp = await createImageBitmap(file);
+  const s = Math.min(bmp.width, bmp.height), out = Math.min(size, s);
+  const c = document.createElement("canvas");
+  c.width = c.height = out;
+  c.getContext("2d").drawImage(bmp, (bmp.width - s) / 2, (bmp.height - s) / 2, s, s, 0, 0, out, out);
+  bmp.close?.();
+  return new Promise((res, rej) => c.toBlob((b) => (b ? res(b) : rej(new Error("encode"))), "image/jpeg", 0.88));
+}
+function playlistCoverChanged(p) {
+  if (p) { p.updated = Date.now(); saveLib(); }
+  drawLibrary();
+  const big = state.plView && $("#pl-cover");
+  if (big && (!p || state.plView === p.id)) big.innerHTML = plCoverHtml(getPlaylist(state.plView), "big");
+}
+function choosePlaylistImage(p) {
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = "image/*";
+  input.onchange = async () => {
+    const file = input.files?.[0];
+    if (!file) return;
+    try {
+      const blob = await squareJpeg(file, 640);
+      await idb.set("plc:" + p.id, blob);
+      if (plImages.has(p.id)) URL.revokeObjectURL(plImages.get(p.id));
+      plImages.set(p.id, URL.createObjectURL(blob));
+      delete p.coverUrl;
+      playlistCoverChanged(p);
+      toast(L("plCoverSet"));
+    } catch { toast(L("plCoverError")); }
+  };
+  input.click();
+}
+function setPlaylistCoverUrl(p, url) {
+  dropPlaylistImage(p.id);
+  if (url) p.coverUrl = url; else delete p.coverUrl;
+  playlistCoverChanged(p);
+  toast(L("plCoverSet"));
+}
+function playlistCoverMenu(p) {
+  // one choice per album cover in the playlist (the first dozen)
+  const albums = [], seen = new Set();
+  for (const x of p.items) {
+    if (!x.e.cover_art) fillEraCovers(x.artist, [x.e]);
+    const u = x.e.cover_art;
+    if (!u || seen.has(u)) continue;
+    seen.add(u);
+    albums.push(x);
+    if (albums.length === 12) break;
+  }
+  const custom = plImages.has(p.id) || !!p.coverUrl;
+  menuSheet(`<h3 class="sheet-title">${esc(L("plCover"))}</h3>`, [
+    { icon: ICONS.image, label: L("plCoverPick"), run: () => choosePlaylistImage(p) },
+    ...albums.map((x) => ({
+      thumb: `<div class="thumb" style="${phStyle(x.e.name, x.e.color)}">${initial(x.e.name)}${imgTag([x.e.cover_art])}</div>`,
+      label: x.e.name, sub: x.artist, cls: p.coverUrl === x.e.cover_art ? "on" : "",
+      run: () => setPlaylistCoverUrl(p, x.e.cover_art),
+    })),
+    ...(custom ? [{ icon: ICONS.reset, label: L("plCoverAuto"), run: () => setPlaylistCoverUrl(p, "") }] : []),
+  ]);
+}
+
 function plCoverHtml(p, cls = "") {
   if (p.liked) return `<div class="thumb pl-thumb liked ${cls}">${ICONS.heart}</div>`;
+  const own = plImages.get(p.id);
+  if (own) return `<div class="thumb pl-thumb ${cls}" style="${phStyle(p.name)}">${initial(p.name)}<img alt="" decoding="async" src="${esc(own)}" /></div>`;
+  if (p.coverUrl) return `<div class="thumb pl-thumb ${cls}" style="${phStyle(p.name)}">${initial(p.name)}${imgTag([p.coverUrl])}</div>`;
   const eras = [], seen = new Set();
   for (const x of p.items) {
     const k = nameKey(x.artist) + "|" + nameKey(x.e.name);
@@ -1446,7 +1532,7 @@ function renderPlaylist(id) {
   view.innerHTML = `
     <div class="head pl-head">
       <div class="head-row">
-        ${plCoverHtml(p, "big")}
+        ${p.liked ? plCoverHtml(p, "big") : `<button class="pl-cover-btn" id="pl-cover" aria-label="${esc(L("plCover"))}">${plCoverHtml(p, "big")}</button>`}
         <div class="titles">
           <h1>${esc(p.name)}</h1>
           <div class="sub" id="pl-sub"></div>
@@ -1495,9 +1581,11 @@ function renderPlaylist(id) {
     haptic();
     menuSheet(`<h3 class="sheet-title">${esc(p.name)}</h3>`, [
       { icon: ICONS.edit, label: L("rename"), run: () => renamePlaylist(p) },
+      { icon: ICONS.image, label: L("plCoverChange"), run: () => playlistCoverMenu(p) },
       { icon: ICONS.trash, label: L("delete"), cls: "danger", run: () => deletePlaylist(p) },
     ]);
   };
+  if ($("#pl-cover")) $("#pl-cover").onclick = () => { haptic(); playlistCoverMenu(p); };
   list.onclick = trackListClick;
   draw();
   enter(list);
@@ -3190,6 +3278,7 @@ loadSystemColors();
 restoreSession();
 installedVersion();
 applyTabs();
+loadPlaylistImages();
 // a fresh launch opens on the section chosen in Settings (links to a page keep their own)
 if (!location.hash.replace(/^#\/?/, "")) history.replaceState(null, "", startRoute());
 window.addEventListener("hashchange", route);
