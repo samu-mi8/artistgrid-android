@@ -11,13 +11,15 @@ It is a [Capacitor](https://capacitorjs.com) app: the interface is plain HTML/CS
 | Artist list | `https://artists.artistgrid.cx/artists.csv` |
 | Trackers | `https://trackerapi.artistgrid.cx/sh/<id>/` · `/sh/<id>/tab/<tab>` |
 | Artist photos | `https://assets.artistgrid.cx/webp/<name>.webp` |
-| Audio | pillows.su, pixeldrain and Google Drive links, resolved the same way as on the site |
+| Audio | pillows.su (also the old pillowcase.su), pixeldrain and Google Drive links, resolved the same way as on the site; SoundCloud through the [Widget API](https://developers.soundcloud.com/docs/api/html5-widget) |
 | Fallback covers | `https://itunes.apple.com/search` · `https://api.deezer.com/search/{artist,album}` |
 | Scrobbling | `https://ws.audioscrobbler.com/2.0/` (Last.fm API, signed calls) |
 
 Requests go through Capacitor's native HTTP client (`CapacitorHttp`), so the app does not depend on CORS rules. Downloaded trackers are stored in IndexedDB for offline use. Liked songs and playlists live in `localStorage` (`library`), with each track's title, links and era cover, so they work offline.
 
-Audio and covers that fail to load directly are requested through `/_proxy?u=<url>`, which [`ProxyWebViewClient`](../android/app/src/main/java/cx/artistgrid/app/ProxyWebViewClient.java) serves natively (no referrer, Range requests forwarded). Because proxied audio is same-origin, the Web Audio equalizer can process it.
+Covers that fail to load directly are requested through `/_proxy?u=<url>`, which [`ProxyWebViewClient`](../android/app/src/main/java/cx/artistgrid/app/ProxyWebViewClient.java) serves natively (no referrer, Range requests forwarded).
+
+Audio plays directly from its host in two `<audio>` elements, as on the site: while one plays, the other loads the next track. Only while the equalizer changes the sound does audio go through the proxy, because the Web Audio equalizer can only process same-origin audio; a track the host refuses directly is also retried through it. SoundCloud tracks play in a hidden SoundCloud widget iframe (`scAudio` in `app.js` wraps it with the same interface as an `<audio>` element); `ProxyWebViewClient` lets iframe navigations load in place instead of opening the browser.
 
 ## Builds and releases
 
