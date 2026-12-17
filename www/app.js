@@ -359,13 +359,16 @@ const initial = (s) => esc((String(s).trim()[0] || "?").toUpperCase());
 
 // ---------- audio link resolution ----------
 function audioUrl(link) {
-  const u = link || "";
+  const u = String(link || "").replace(/pillowcase\.su/gi, "pillows.su"); // pillows' old name, still in many trackers
   let m;
   if ((m = u.match(/pillows\.su\/f\/([a-f0-9]+)/))) return "https://api.pillows.su/api/download/" + m[1];
   if ((m = u.match(/pixeldrain\.com\/[du]\/([a-zA-Z0-9]+)/))) return "https://fuck-unvaulted.artistgrid.cx/" + m[1];
   if ((m = u.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/))) return "https://fuck-unvaulted.artistgrid.cx/gd/" + m[1];
+  // a SoundCloud track (not a set): played by SoundCloud's own widget, see scAudio
+  if ((m = u.match(/^https?:\/\/(?:www\.|m\.)?soundcloud\.com\/([\w-]+)\/(?!sets\/)([\w-]+)\/?(?:[?#]|$)/i))) return `https://soundcloud.com/${m[1]}/${m[2]}`;
   return null;
 }
+const isScUrl = (u) => /^https:\/\/soundcloud\.com\//.test(u || "");
 function playableUrl(track) {
   for (const l of track.links || []) {
     const a = audioUrl(l.url);
@@ -2024,10 +2027,85 @@ function toggleTheme() {
 }
 
 // ---------- player + equalizer ----------
-// Two elements: "fx" plays through the native proxy (same origin) so Web Audio can apply the
-// equalizer; "raw" plays the remote URL directly and is used when the proxy can't serve a track.
-const audioFx = $("#audio-fx"), audioRaw = $("#audio-raw");
-let audio = NATIVE ? audioFx : audioRaw;
+// Three elements. The two "raw" ones play the remote URL directly, as the website does: the
+// WebView's own network stack (kept-alive connections, HTTP/2, media cache) starts and seeks
+// fastest, and while one plays the other loads the next track. "fx" plays through the native
+// proxy (same origin), which Web Audio needs to apply the equalizer: it is used only while the
+// equalizer really changes the sound, and as a fallback when a host refuses the direct request.
+const audioFx = $("#audio-fx"), rawEls = [$("#audio-raw"), $("#audio-raw-2")];
+let audioRaw = rawEls[0]; // the direct element in use (the other one preloads)
+
+// SoundCloud tracks play in SoundCloud's official embedded player (Widget API), in a hidden
+// iframe. This object drives it and behaves like the <audio> elements above (src, play, pause,
+// currentTime, duration and the same events), so the player, the notification, scrobbling and
+// lyrics treat it like any other track. No equalizer, speed or preloading here.
+const scAudio = (() => {
+  const st = { src: "", t: 0, dur: NaN, paused: true, ready: false, wantPlay: false, error: null };
+  let api = null, widget = null, frame = null;
+  const loadApi = () => api ||= new Promise((res, rej) => {
+    const s = document.createElement("script");
+    s.src = "https://w.soundcloud.com/player/api.js";
+    s.onload = () => (window.SC?.Widget ? res(window.SC) : rej(new Error("SC")));
+    s.onerror = () => { api = null; rej(new Error("SC")); };
+    document.head.appendChild(s);
+  });
+  const fire = (type) => el["on" + type]?.({ type, target: el });
+  const widgetUrl = (u) => `https://w.soundcloud.com/player/?url=${encodeURIComponent(u)}&auto_play=false&buying=false&sharing=false&download=false&show_artwork=false&show_comments=false&visual=false`;
+  function onReady() {
+    st.ready = true;
+    widget.getDuration((ms) => {
+      st.dur = ms > 0 ? ms / 1000 : NaN;
+      fire("loadedmetadata");
+      if (st.t) widget.seekTo(st.t * 1000);
+      if (st.wantPlay) widget.play();
+    });
+  }
+  function open(u) {
+    st.ready = false;
+    loadApi().then((SC) => {
+      if (st.src !== u) return; // another track was picked meanwhile
+      if (!frame) {
+        frame = document.createElement("iframe");
+        frame.id = "sc-frame";
+        frame.allow = "autoplay; encrypted-media";
+        frame.title = "SoundCloud";
+        frame.src = widgetUrl(u);
+        document.body.appendChild(frame);
+        widget = SC.Widget(frame);
+        const E = SC.Widget.Events;
+        widget.bind(E.READY, onReady);
+        widget.bind(E.PLAY, () => { st.paused = false; fire("play"); });
+        widget.bind(E.PAUSE, () => { st.paused = true; fire("pause"); });
+        widget.bind(E.FINISH, () => { st.paused = true; fire("pause"); fire("ended"); });
+        widget.bind(E.PLAY_PROGRESS, (d) => { st.t = (d?.currentPosition || 0) / 1000; fire("timeupdate"); });
+        widget.bind(E.SEEK, (d) => { st.t = (d?.currentPosition || 0) / 1000; fire("seeked"); });
+        widget.bind(E.ERROR, () => { st.error = { code: 4 }; fire("error"); });
+      } else {
+        // READY comes only with the first track: later ones report through the callback
+        widget.load(u, {
+          auto_play: false, buying: false, sharing: false, download: false, show_artwork: false, show_comments: false, visual: false,
+          callback: () => { if (st.src === u) onReady(); },
+        });
+      }
+    }).catch(() => { st.error = { code: 2 }; fire("error"); });
+  }
+  const el = {
+    id: "audio-sc", dataset: {}, playbackRate: 1, preload: "none",
+    get src() { return st.src; },
+    set src(u) { Object.assign(st, { src: u, t: 0, dur: NaN, paused: true, wantPlay: false, error: null }); if (u) open(u); },
+    getAttribute: (n) => (n === "src" ? st.src || null : null),
+    get paused() { return st.paused; },
+    get duration() { return st.dur; },
+    get error() { return st.error; },
+    get currentTime() { return st.t; },
+    set currentTime(v) { st.t = Math.max(0, +v || 0); if (st.ready) widget.seekTo(st.t * 1000); },
+    play() { st.wantPlay = true; if (st.ready) widget.play(); return Promise.resolve(); },
+    pause() { st.wantPlay = false; if (st.ready) widget.pause(); },
+  };
+  return el;
+})();
+let audio = audioRaw;
+const eqShaping = () => NATIVE && settings.eqOn && settings.eqGains.some((g) => g !== 0);
 const cur = () => state.queue[state.qIndex];
 const eq = { ctx: null, src: null, pre: null, filters: [], active: null };
 state.history = []; // indexes played before the current one (for Previous and shuffle)
@@ -2071,6 +2149,19 @@ function applyEq() {
     eq.active = active;
   }
   if (eq.ctx.state === "suspended") eq.ctx.resume();
+  rerouteAudio();
+}
+// The equalizer was switched on or off mid-track: carry on from the same point on the element
+// that can (or no longer needs to) apply it.
+function rerouteAudio() {
+  const it = cur();
+  if (!it || !NATIVE || audio === scAudio || !audio.getAttribute("src") || eqShaping() === (audio === audioFx)) return;
+  const url = playableUrl(it.t), t = audio.currentTime || 0, playing = !audio.paused;
+  if (eqShaping()) { useElement(audioFx); audio.src = proxied(url); }
+  else { useElement(audioRaw); audio.dataset.url = url; audio.src = url; }
+  pendingSeek = t;
+  audio.playbackRate = settings.speed;
+  if (playing) audio.play().catch(() => {});
 }
 
 // the album (era) cover only: when none exists the placeholder shows the era name, never the artist photo
@@ -2119,16 +2210,37 @@ function useElement(el) {
   if (audio !== el) { audio.pause(); audio = el; }
 }
 
-function startCurrent(direct = false, autoplay = true, seek = 0) {
+// via: "" picks the route (direct unless the equalizer shapes the sound), "fx" / "raw" force one
+function startCurrent(via = "", autoplay = true, seek = 0) {
   const it = cur(); if (!it) return;
   pendingSeek = seek; // a resume point only applies to the track it was saved for
   const { t, e } = it;
   const title = trackTitle(t);
   const url = playableUrl(t);
-  useElement(NATIVE && !direct ? audioFx : audioRaw);
-  ensureEq();
-  if (eq.ctx?.state === "suspended") eq.ctx.resume();
-  audio.src = audio === audioFx ? proxied(url) : url;
+  if (!via) delete it.retried;
+  state.preloaded = false;
+  if (isScUrl(url)) {
+    useElement(scAudio);
+    audio.src = url;
+    if (seek) audio.currentTime = seek;
+    pendingSeek = 0;
+  } else if (via ? via === "fx" && NATIVE : eqShaping()) {
+    useElement(audioFx);
+    ensureEq();
+    if (eq.ctx?.state === "suspended") eq.ctx.resume();
+    audio.src = proxied(url);
+  } else {
+    // the idle element may already hold this track, loaded while the previous one played
+    const ready = rawEls.find((el) => el !== audio && el.dataset.url === url && !el.error);
+    useElement((audioRaw = ready || (rawEls.includes(audio) ? audio : audioRaw)));
+    if (ready) {
+      audio.currentTime = seek || 0;
+      pendingSeek = 0;
+    } else {
+      audio.dataset.url = url;
+      audio.src = url;
+    }
+  }
   audio.playbackRate = settings.speed;
   if (autoplay) audio.play().catch(() => {});
   $("#player").hidden = false;
@@ -2187,7 +2299,7 @@ function restoreSession() {
   state.queue = s.queue;
   state.priority = [];
   state.qIndex = 0;
-  startCurrent(false, false, s.position || 0);
+  startCurrent("", false, s.position || 0);
 }
 
 // Next track: honours repeat-one (only when a track ends by itself), shuffle and repeat.
@@ -2208,11 +2320,41 @@ function nextIndex(auto) {
       state.history = [];
       pool = [...Array(n).keys()].filter((i) => i !== state.qIndex);
     }
-    return pool[Math.floor(Math.random() * pool.length)];
+    // the track already drawn (and preloaded) by peekNext, while it is still a valid pick
+    const pick = state.shufflePick;
+    state.shufflePick = -1;
+    return pool.includes(pick) ? pick : pool[Math.floor(Math.random() * pool.length)];
   }
   if (state.qIndex + 1 < n) return state.qIndex + 1;
   return auto && settings.repeat === "off" ? -1 : 0;
 }
+// The track Next will play, without moving there (with shuffle the draw is made now and kept).
+function peekNext() {
+  const n = state.queue.length;
+  if (!n || settings.repeat === "one") return -1;
+  for (const p of state.priority) { const i = state.queue.indexOf(p); if (i >= 0 && i !== state.qIndex) return i; }
+  if (settings.shuffle && n > 1) {
+    const played = new Set([...state.history, state.qIndex]);
+    if (state.shufflePick >= 0 && !played.has(state.shufflePick) && state.shufflePick < n) return state.shufflePick;
+    const pool = [...Array(n).keys()].filter((i) => !played.has(i));
+    return (state.shufflePick = pool.length ? pool[Math.floor(Math.random() * pool.length)] : -1);
+  }
+  return state.qIndex + 1 < n ? state.qIndex + 1 : settings.repeat === "all" ? 0 : -1;
+}
+// A few seconds into a track, the next one starts loading in the idle direct element, as on
+// the website: when it comes up it plays at once.
+function preloadNext() {
+  state.preloaded = true;
+  if (!settings.autoplay || eqShaping()) return;
+  const i = peekNext();
+  const url = i >= 0 && i !== state.qIndex ? playableUrl(state.queue[i].t) : null;
+  const idle = rawEls.find((el) => el !== audio);
+  if (!url || isScUrl(url) || !idle || (idle.dataset.url === url && !idle.error)) return;
+  idle.preload = "auto";
+  idle.dataset.url = url;
+  idle.src = url;
+}
+
 function goTo(i) {
   if (i === state.qIndex) { scrobbleBegin(cur()); audio.currentTime = 0; audio.play().catch(() => {}); return; }
   state.history.push(state.qIndex);
@@ -2279,9 +2421,10 @@ $("#p-progress").onclick = (e) => {
 };
 const PLAY_D = "M7 4l13 8-13 8z", PAUSE_D = "M7 4h3v16H7zM14 4h3v16h-3z";
 const playIcon = $("#p-play-icon"), bar = $("#p-bar");
-for (const el of [audioFx, audioRaw]) {
+for (const el of [audioFx, ...rawEls, scAudio]) {
   el.ontimeupdate = () => {
     if (el !== audio) return;
+    if (!state.preloaded && el.currentTime > 5) preloadNext();
     bar.style.transform = `scaleX(${el.duration ? el.currentTime / el.duration : 0})`;
     if (Date.now() - sessionSaved > 10000) saveSession();
     scrobbleTick();
@@ -2314,8 +2457,9 @@ for (const el of [audioFx, audioRaw]) {
   el.onended = () => { if (el === audio && settings.autoplay) nextTrack(true); };
   el.onerror = () => {
     if (el !== audio || !el.getAttribute("src")) return;
-    // the proxy couldn't stream it: retry the same track directly (without the equalizer)
-    if (el === audioFx) startCurrent(true, true, pendingSeek);
+    // the host refused the direct request, or the proxy couldn't stream it: try the other route once
+    const it = cur();
+    if (NATIVE && it && !it.retried && el !== scAudio) { it.retried = true; startCurrent(el === audioFx ? "raw" : "fx", true, pendingSeek); }
     else toast(L("cantPlay"));
   };
 }
